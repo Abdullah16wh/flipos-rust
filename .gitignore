@@ -1,0 +1,10 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+/app/src/main/jniLibs
+/rust/flipos_core/target
+*.apk

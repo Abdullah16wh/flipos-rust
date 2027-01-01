@@ -1,0 +1,1 @@
+-keep class com.flipos.nativeos.system.RustCoreBridge { *; }
