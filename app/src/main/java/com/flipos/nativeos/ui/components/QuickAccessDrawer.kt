@@ -15,7 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ fun QuickAccessDrawer(
     onClose: () -> Unit,
     onTabChange: (QuickAccessTab) -> Unit,
     onUpdateSettings: ((FlipSettings) -> FlipSettings) -> Unit,
+    onClearNotifications: () -> Unit,
     onExpandShade: () -> Unit,
     onOpenPanel: (String) -> Unit,
     onOpenRetroid: (String) -> Unit,
@@ -45,6 +47,7 @@ fun QuickAccessDrawer(
     onRefreshNetwork: () -> Unit,
     onRecheckProbe: () -> Unit,
     onPreviewBootSplash: () -> Unit,
+    onOpenChordGuide: () -> Unit,
     onTestHaptic: () -> Unit,
     onSleep: () -> Unit,
     onRestartUi: () -> Unit,
@@ -54,7 +57,7 @@ fun QuickAccessDrawer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
+                .background(Color(0xA605080C))
                 .clickable(onClick = onClose)
         )
     }
@@ -68,19 +71,19 @@ fun QuickAccessDrawer(
             Row(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(430.dp)
+                    .width(436.dp)
                     .background(SteamColors.DeckDrawer)
-                    .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.25f))
+                    .border(0.5.dp, SteamColors.BorderSubtle)
                     .clickable(enabled = false) {}
             ) {
-                // Content Area
+                // Content Pane
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -89,78 +92,50 @@ fun QuickAccessDrawer(
                     ) {
                         Column {
                             Text(
-                                text = state.quickAccessTab.label,
+                                text = state.quickAccessTab.label.uppercase(Locale.US),
                                 color = Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.sp
                             )
-                            Text(
-                                text = "Use LB / RB to switch tabs",
-                                color = SteamColors.TextMuted,
-                                fontSize = 10.sp
-                            )
+                            Text("LB / RB to switch QAM tabs", color = SteamColors.TextMuted, fontSize = 10.sp)
                         }
-                        IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = SteamColors.TextSecondary, modifier = Modifier.size(18.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .clickable(onClick = onClose)
+                                .padding(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = SteamColors.TextMuted, modifier = Modifier.size(18.dp))
                         }
                     }
 
-                    HorizontalDivider(color = SteamColors.BorderSubtle)
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(SteamColors.BorderSubtle))
 
                     when (state.quickAccessTab) {
-                        QuickAccessTab.QUICK -> QamQuickTab(
-                            state = state,
-                            onUpdateSettings = onUpdateSettings,
-                            onExpandShade = onExpandShade,
-                            onOpenPanel = onOpenPanel,
-                            onSleep = onSleep,
-                            onSwitchDesktop = onSwitchDesktop
-                        )
-                        QuickAccessTab.PERFORMANCE -> QamPerformanceTab(
-                            state = state,
-                            onUpdateSettings = onUpdateSettings,
-                            onOpenRetroid = onOpenRetroid
-                        )
-                        QuickAccessTab.NETWORK -> QamNetworkBluetoothTab(
-                            state = state,
-                            onOpenPanel = onOpenPanel,
-                            onRequestPermissions = onRequestPermissions,
-                            onRefresh = onRefreshNetwork
-                        )
-                        QuickAccessTab.BATTERY -> QamBatteryPowerTab(
-                            state = state,
-                            onUpdateSettings = onUpdateSettings,
-                            onSleep = onSleep,
-                            onRestartUi = onRestartUi,
-                            onSwitchDesktop = onSwitchDesktop,
-                            onOpenPanel = onOpenPanel
-                        )
-                        QuickAccessTab.CONTROLLER -> QamControllerTab(
-                            state = state,
-                            onUpdateSettings = onUpdateSettings,
-                            onTestHaptic = onTestHaptic,
-                            onOpenRetroid = onOpenRetroid
-                        )
-                        QuickAccessTab.SYSTEM -> QamSystemBootTab(
-                            state = state,
-                            onUpdateSettings = onUpdateSettings,
-                            onRecheckProbe = onRecheckProbe,
-                            onPreviewBootSplash = onPreviewBootSplash,
-                            onOpenRetroid = onOpenRetroid
-                        )
+                        QuickAccessTab.NOTIFICATIONS -> QamNotificationsTab(state, onClearNotifications)
+                        QuickAccessTab.QUICK -> QamQuickTab(state, onUpdateSettings, onExpandShade, onOpenPanel, onSleep, onSwitchDesktop)
+                        QuickAccessTab.PERFORMANCE -> QamPerformanceTab(state, onUpdateSettings, onOpenRetroid)
+                        QuickAccessTab.NETWORK -> QamNetworkBluetoothTab(state, onOpenPanel, onRequestPermissions, onRefreshNetwork)
+                        QuickAccessTab.BATTERY -> QamBatteryPowerTab(state, onUpdateSettings, onSleep, onRestartUi, onSwitchDesktop, onOpenPanel)
+                        QuickAccessTab.CONTROLLER -> QamControllerTab(state, onUpdateSettings, onTestHaptic, onOpenRetroid)
+                        QuickAccessTab.HELP -> QamHelpBootTab(state, onUpdateSettings, onRecheckProbe, onPreviewBootSplash, onOpenChordGuide, onOpenRetroid)
                     }
                 }
 
-                // Right Vertical SteamOS 6-Icon Rail
+                // Right Vertical SteamOS 7-Tab Icon Rail (Solid White Active Block!)
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .width(56.dp)
-                        .background(Color(0xFF0A0E15))
-                        .padding(vertical = 14.dp),
+                        .width(54.dp)
+                        .background(SteamColors.DeckRail)
+                        .padding(vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    QamRailIcon(Icons.Rounded.Notifications, state.quickAccessTab == QuickAccessTab.NOTIFICATIONS, state.unreadNotificationCount > 0) {
+                        onTabChange(QuickAccessTab.NOTIFICATIONS)
+                    }
                     QamRailIcon(Icons.Rounded.Tune, state.quickAccessTab == QuickAccessTab.QUICK) {
                         onTabChange(QuickAccessTab.QUICK)
                     }
@@ -176,8 +151,8 @@ fun QuickAccessDrawer(
                     QamRailIcon(Icons.Rounded.Gamepad, state.quickAccessTab == QuickAccessTab.CONTROLLER) {
                         onTabChange(QuickAccessTab.CONTROLLER)
                     }
-                    QamRailIcon(Icons.Rounded.AutoAwesome, state.quickAccessTab == QuickAccessTab.SYSTEM) {
-                        onTabChange(QuickAccessTab.SYSTEM)
+                    QamRailIcon(Icons.Rounded.HelpOutline, state.quickAccessTab == QuickAccessTab.HELP) {
+                        onTabChange(QuickAccessTab.HELP)
                     }
                 }
             }
@@ -186,21 +161,74 @@ fun QuickAccessDrawer(
 }
 
 @Composable
-private fun QamRailIcon(icon: ImageVector, active: Boolean, onClick: () -> Unit) {
+private fun QamRailIcon(icon: ImageVector, active: Boolean, hasDot: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(if (active) SteamColors.SteamBlue else Color.Transparent)
-            .border(
-                1.dp,
-                if (active) Color.White.copy(alpha = 0.45f) else Color.Transparent,
-                RoundedCornerShape(11.dp)
-            )
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (active) SteamColors.FocusWhite else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = if (active) Color.White else SteamColors.TextSecondary, modifier = Modifier.size(20.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) SteamColors.FocusTextDark else SteamColors.TextSecondary,
+            modifier = Modifier.size(20.dp)
+        )
+        if (hasDot && !active) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(SteamColors.SteamGreen)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QamNotificationsTab(state: FlipOsUiState, onClear: () -> Unit) {
+    if (state.notifications.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(3.dp))
+                .background(SteamColors.DeckSurface)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Rounded.NotificationsNone, contentDescription = null, tint = SteamColors.TextMuted, modifier = Modifier.size(32.dp))
+            Text("No notifications", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("System alerts, APK scans, and hardware status appear here.", color = SteamColors.TextMuted, fontSize = 11.sp)
+        }
+    } else {
+        SteamActionButton("Clear All Notifications", icon = Icons.Rounded.ClearAll, modifier = Modifier.fillMaxWidth(), onClick = onClear)
+        state.notifications.forEach { n ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(SteamColors.DeckSurface)
+                    .border(
+                        width = if (n.unread) 1.dp else 0.dp,
+                        color = if (n.unread) SteamColors.SteamBlue.copy(alpha = 0.6f) else Color.Transparent,
+                        shape = RoundedCornerShape(3.dp)
+                    )
+                    .padding(11.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(n.category.uppercase(Locale.US), color = SteamColors.SteamBlue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Text(n.timeLabel, color = SteamColors.TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                }
+                Text(n.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(n.body, color = SteamColors.TextSecondary, fontSize = 11.sp)
+            }
+        }
     }
 }
 
@@ -214,55 +242,39 @@ private fun QamQuickTab(
     onSwitchDesktop: () -> Unit
 ) {
     val s = state.settings
-    QamSlider("OLED Brightness", "${s.brightnessPercent}%", s.brightnessPercent.toFloat(), 10f..100f) { v ->
+    SteamSliderRow("Brightness", "${s.brightnessPercent}%", s.brightnessPercent.toFloat(), 10f..100f) { v ->
         onUpdateSettings { it.copy(brightnessPercent = v.toInt()) }
     }
-    QamSlider("System Volume", if (s.muted) "Muted" else "${s.volumePercent}%", s.volumePercent.toFloat(), 0f..100f) { v ->
+    SteamSliderRow("Audio Volume", if (s.muted) "Muted" else "${s.volumePercent}%", s.volumePercent.toFloat(), 0f..100f) { v ->
         onUpdateSettings { it.copy(volumePercent = v.toInt(), muted = false) }
     }
-    QamToggle("Mute Audio", s.muted) { checked -> onUpdateSettings { it.copy(muted = checked) } }
-    QamToggle("SteamOS UI Sound FX (Rust)", s.uiSoundsEnabled) { checked -> onUpdateSettings { it.copy(uiSoundsEnabled = checked) } }
-    QamToggle("Night Mode Warm OLED Tint", s.nightMode) { checked -> onUpdateSettings { it.copy(nightMode = checked) } }
+    SteamToggleRow("Mute Audio", checked = s.muted) { c -> onUpdateSettings { it.copy(muted = c) } }
+    SteamToggleRow("SteamOS UI Sound FX", "Rust 44.1kHz procedural synth", s.uiSoundsEnabled) { c -> onUpdateSettings { it.copy(uiSoundsEnabled = c) } }
+    SteamToggleRow("Night Mode", "Warm OLED amber filter", s.nightMode) { c -> onUpdateSettings { it.copy(nightMode = c) } }
+    SteamToggleRow("Pure Black OLED Canvas", "Switch from Valve Slate to 0% black", s.oledPureBlack) { c -> onUpdateSettings { it.copy(oledPureBlack = c) } }
 
+    SteamSectionHeader("QUICK ACTIONS")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        QamActionTile(
-            icon = Icons.Rounded.Wifi,
+        SteamActionButton(
             label = if (state.network.ssid.isNotBlank()) state.network.ssid else "Wi-Fi",
-            active = state.network.wifiConnected,
+            icon = Icons.Rounded.Wifi,
+            primary = state.network.wifiConnected,
             modifier = Modifier.weight(1f),
             onClick = { onOpenPanel("wifi") }
         )
-        QamActionTile(
+        SteamActionButton(
+            label = "BT (${state.network.bluetoothDevices.size})",
             icon = Icons.Rounded.Bluetooth,
-            label = if (state.network.bluetoothEnabled) "BT (${state.network.bluetoothDevices.size})" else "Bluetooth",
-            active = state.network.bluetoothEnabled,
+            primary = state.network.bluetoothEnabled,
             modifier = Modifier.weight(1f),
             onClick = { onOpenPanel("bluetooth") }
         )
     }
-
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        QamActionTile(
-            icon = Icons.Rounded.Bedtime,
-            label = "Sleep OLED",
-            active = false,
-            modifier = Modifier.weight(1f),
-            onClick = onSleep
-        )
-        QamActionTile(
-            icon = Icons.Rounded.Computer,
-            label = "Desktop Mode",
-            active = false,
-            modifier = Modifier.weight(1f),
-            onClick = onSwitchDesktop
-        )
+        SteamActionButton("Sleep", Icons.Rounded.Bedtime, modifier = Modifier.weight(1f), onClick = onSleep)
+        SteamActionButton("Desktop", Icons.Rounded.Computer, primary = true, modifier = Modifier.weight(1f), onClick = onSwitchDesktop)
     }
-
-    OutlinedButton(onClick = onExpandShade, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
-        Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("Pull Down Retroid Quick Settings Shade", fontSize = 11.sp)
-    }
+    SteamActionButton("Expand Retroid Shade", Icons.Rounded.ExpandMore, modifier = Modifier.fillMaxWidth(), onClick = onExpandShade)
 }
 
 @Composable
@@ -274,107 +286,101 @@ private fun QamPerformanceTab(
     val s = state.settings
     val t = state.telemetry
 
-    // Live Rust Telemetry + Sparkline Graph Card
+    // Live Rust Dual Telemetry Card
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(3.dp))
             .background(SteamColors.DeckSurface)
-            .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = if (t.rustEngineActive) "RUST LIVE TELEMETRY" else "TELEMETRY",
-                color = SteamColors.SteamBlue,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-            Text("${t.socTempC.toInt()}°C", color = SteamColors.SteamGreen, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Text(if (t.rustEngineActive) "RUST KERNEL TELEMETRY" else "TELEMETRY", color = SteamColors.SteamBlue, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            Text("${t.socTempC.toInt()}°C · ${t.cpuMhz}MHz", color = SteamColors.SteamGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
         }
         TelemetrySparklineChart(
             values = state.cpuHistory,
             maxValue = 100f,
             lineColor = SteamColors.SteamBlue,
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth().height(46.dp)
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("CPU ${t.cpuPercent.toInt()}% · ${t.cpuMhz}MHz", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-            Text("GPU ${t.gpuPercent.toInt()}% · RAM ${t.ramUsedMb}MB", color = SteamColors.TextSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Text("CPU ${t.cpuPercent.toInt()}%  GPU ${t.gpuPercent.toInt()}%", color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text("RAM ${t.ramUsedMb}/${t.ramTotalMb}MB", color = SteamColors.TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
     }
 
-    Text("Performance Overlay: ${s.overlayLevel.label}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        OverlayLevel.entries.forEach { lvl ->
-            val selected = s.overlayLevel == lvl
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) SteamColors.SteamBlue else SteamColors.DeckSurface)
-                    .clickable { onUpdateSettings { it.copy(overlayLevel = lvl) } }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("${lvl.level}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    SteamNotchedSelector(
+        label = "Performance Overlay Level",
+        valueText = s.overlayLevel.label,
+        options = OverlayLevel.entries,
+        selected = s.overlayLevel,
+        optionLabel = { "${it.level}" },
+        onSelect = { lvl -> onUpdateSettings { it.copy(overlayLevel = lvl) } }
+    )
+
+    SteamNotchedSelector(
+        label = "Framerate Limit",
+        valueText = if (s.frameLimitFps <= 0) "Off" else "${s.frameLimitFps} FPS",
+        options = listOf(30, 40, 45, 60, 0),
+        selected = s.frameLimitFps,
+        optionLabel = { if (it == 0) "OFF" else "$it" },
+        onSelect = { fps -> onUpdateSettings { it.copy(frameLimitFps = fps) } }
+    )
+
+    SteamToggleRow("Advanced Performance View", "Scaling, TDP, fan curve & shading", s.advancedPerfView) { c ->
+        onUpdateSettings { it.copy(advancedPerfView = c) }
+    }
+
+    if (s.advancedPerfView) {
+        SteamNotchedSelector(
+            label = "Scaling Filter",
+            valueText = s.scalingFilter.label,
+            options = ScalingFilter.entries,
+            selected = s.scalingFilter,
+            optionLabel = { it.label.take(4) },
+            onSelect = { sf -> onUpdateSettings { it.copy(scalingFilter = sf) } }
+        )
+
+        SteamToggleRow("Allow Tearing", "Lower input latency (disables VSync)", s.allowTearing) { c ->
+            onUpdateSettings { it.copy(allowTearing = c) }
+        }
+        SteamToggleRow("Half Rate Shading", "Power saving 2x2 variable shading", s.halfRateShading) { c ->
+            onUpdateSettings { it.copy(halfRateShading = c) }
+        }
+
+        SteamNotchedSelector(
+            label = "Power Profile (Governor)",
+            valueText = s.powerMode.label,
+            options = PowerMode.entries,
+            selected = s.powerMode,
+            optionLabel = {
+                when (it) {
+                    PowerMode.BATTERY_SAVER -> "Saver"
+                    PowerMode.STANDARD -> "Std"
+                    PowerMode.HIGH_PERFORMANCE -> "Perf"
+                }
+            },
+            onSelect = { pm -> onUpdateSettings { it.copy(powerMode = pm) } }
+        )
+
+        SteamNotchedSelector(
+            label = "Fan Curve",
+            valueText = if (s.manualFanEnabled) "Manual ${s.manualFanPercent}%" else s.fanMode.label,
+            options = FanMode.entries,
+            selected = s.fanMode,
+            optionLabel = { it.label },
+            onSelect = { fm -> onUpdateSettings { it.copy(fanMode = fm, manualFanEnabled = false) } }
+        )
+
+        SteamToggleRow("Manual Fan PWM Override", checked = s.manualFanEnabled) { c ->
+            onUpdateSettings { it.copy(manualFanEnabled = c) }
+        }
+        if (s.manualFanEnabled) {
+            SteamSliderRow("Fan PWM Target", "${s.manualFanPercent}%", s.manualFanPercent.toFloat(), 0f..100f) { v ->
+                onUpdateSettings { it.copy(manualFanPercent = v.toInt()) }
             }
-        }
-    }
-
-    Text("Power Profile", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        PowerMode.entries.forEach { pm ->
-            val selected = s.powerMode == pm
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) SteamColors.SteamBlue else SteamColors.DeckSurface)
-                    .clickable { onUpdateSettings { it.copy(powerMode = pm) } }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = when (pm) {
-                        PowerMode.BATTERY_SAVER -> "Saver"
-                        PowerMode.STANDARD -> "Standard"
-                        PowerMode.HIGH_PERFORMANCE -> "Perf"
-                    },
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-
-    Text("Fan Curve", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        FanMode.entries.forEach { fm ->
-            val selected = !s.manualFanEnabled && s.fanMode == fm
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) SteamColors.SteamBlue else SteamColors.DeckSurface)
-                    .clickable { onUpdateSettings { it.copy(fanMode = fm, manualFanEnabled = false) } }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(fm.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-
-    QamToggle("Manual Fan Override", s.manualFanEnabled) { checked ->
-        onUpdateSettings { it.copy(manualFanEnabled = checked) }
-    }
-    if (s.manualFanEnabled) {
-        QamSlider("Fan PWM Target", "${s.manualFanPercent}%", s.manualFanPercent.toFloat(), 0f..100f) { v ->
-            onUpdateSettings { it.copy(manualFanPercent = v.toInt()) }
         }
     }
 
@@ -385,22 +391,19 @@ private fun QamPerformanceTab(
             fontSize = 11.sp,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(3.dp))
                 .background(SteamColors.DeckSurface)
                 .padding(10.dp)
         )
     }
 
-    Button(
-        onClick = { onOpenRetroid("performance") },
+    SteamActionButton(
+        label = "Open Retroid Handheld Settings",
+        icon = Icons.Rounded.OpenInNew,
+        primary = true,
         modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlueDeep),
-        shape = RoundedCornerShape(10.dp)
-    ) {
-        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Open Retroid Handheld Settings", fontSize = 12.sp)
-    }
+        onClick = { onOpenRetroid("performance") }
+    )
 }
 
 @Composable
@@ -411,140 +414,80 @@ private fun QamNetworkBluetoothTab(
     onRefresh: () -> Unit
 ) {
     val n = state.network
-
-    // Wi-Fi Card
+    SteamSectionHeader("WI-FI", if (n.online) "ONLINE" else "OFFLINE")
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(3.dp))
             .background(SteamColors.DeckSurface)
-            .border(1.dp, if (n.wifiConnected) SteamColors.SteamBlue.copy(alpha = 0.45f) else SteamColors.BorderSubtle, RoundedCornerShape(12.dp))
             .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(if (n.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff, contentDescription = null, tint = SteamColors.SteamBlue)
+        Text(if (n.wifiConnected) n.ssid.ifBlank { "Wi-Fi Connected" } else "Disconnected", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        ProbeRow("Band / Speed", "${n.band.ifBlank { "—" }} · ${if (n.linkSpeedMbps > 0) "${n.linkSpeedMbps} Mbps" else "—"}")
+        ProbeRow("IPv4 Address", n.ipAddress.ifBlank { "—" })
+        ProbeRow("Signal", "${n.signalBars} / 4 bars")
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SteamActionButton("Wi-Fi Networks", Icons.Rounded.Wifi, primary = true, modifier = Modifier.weight(1f)) { onOpenPanel("wifi") }
+            SteamActionButton("Refresh", Icons.Rounded.Refresh, onClick = onRefresh)
+        }
+    }
+
+    SteamSectionHeader("BLUETOOTH", if (n.bluetoothEnabled) "ENABLED" else "OFF")
+    if (!n.hasBluetoothPermission || !n.hasLocationPermission) {
+        SteamActionButton("Grant Wi-Fi SSID & Bluetooth Permissions", primary = true, modifier = Modifier.fillMaxWidth(), onClick = onRequestPermissions)
+    }
+
+    if (n.bluetoothDevices.isEmpty()) {
+        Text(
+            text = if (n.bluetoothEnabled) "No paired Bluetooth devices found." else "Enable Bluetooth to connect controllers or headsets.",
+            color = SteamColors.TextMuted,
+            fontSize = 11.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(3.dp))
+                .background(SteamColors.DeckSurface)
+                .padding(12.dp)
+        )
+    } else {
+        n.bluetoothDevices.take(8).forEach { dev ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(SteamColors.DeckSurface)
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = when (dev.kind) {
+                            "Controller" -> Icons.Rounded.Gamepad
+                            "Audio" -> Icons.Rounded.Headphones
+                            else -> Icons.Rounded.Devices
+                        },
+                        contentDescription = null,
+                        tint = if (dev.connected) SteamColors.SteamGreen else SteamColors.TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Column {
+                        Text(dev.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(dev.kind, color = SteamColors.TextMuted, fontSize = 10.sp)
+                    }
+                }
                 Text(
-                    text = if (n.wifiConnected) n.ssid.ifBlank { "Wi-Fi Connected" } else "Wi-Fi Disconnected",
-                    color = Color.White,
-                    fontSize = 14.sp,
+                    text = if (dev.connected) "CONNECTED" else "PAIRED",
+                    color = if (dev.connected) SteamColors.SteamGreen else SteamColors.TextMuted,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
                 )
             }
-            Text(
-                text = if (n.online) "ONLINE" else "OFFLINE",
-                color = if (n.online) SteamColors.SteamGreen else SteamColors.TextMuted,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        ProbeRow("Band / Speed", "${n.band.ifBlank { "—" }} · ${if (n.linkSpeedMbps > 0) "${n.linkSpeedMbps} Mbps" else "—"}")
-        ProbeRow("IPv4 Address", n.ipAddress.ifBlank { "—" })
-        ProbeRow("Signal Strength", "${n.signalBars} / 4 bars")
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-            Button(
-                onClick = { onOpenPanel("wifi") },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlue),
-                shape = RoundedCornerShape(9.dp)
-            ) {
-                Text("Wi-Fi Networks", fontSize = 11.sp)
-            }
-            OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(9.dp)) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", modifier = Modifier.size(16.dp))
-            }
         }
     }
-
-    // Bluetooth Card + Paired Devices List
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(SteamColors.DeckSurface)
-            .border(1.dp, SteamColors.BorderSubtle, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Bluetooth, contentDescription = null, tint = SteamColors.SteamBlue)
-                Text("Bluetooth", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-            Text(
-                text = if (n.bluetoothEnabled) "ENABLED" else "OFF",
-                color = if (n.bluetoothEnabled) SteamColors.SteamGreen else SteamColors.TextMuted,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (!n.hasBluetoothPermission || !n.hasLocationPermission) {
-            OutlinedButton(
-                onClick = onRequestPermissions,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(9.dp)
-            ) {
-                Text("Grant Wi-Fi SSID & Bluetooth Device Permissions", fontSize = 11.sp)
-            }
-        }
-
-        if (n.bluetoothDevices.isEmpty()) {
-            Text(
-                text = if (n.bluetoothEnabled) "No paired Bluetooth devices found" else "Turn on Bluetooth to see controllers & audio devices",
-                color = SteamColors.TextSecondary,
-                fontSize = 11.sp
-            )
-        } else {
-            n.bluetoothDevices.take(8).forEach { dev ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF0E131D))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                        Icon(
-                            imageVector = when (dev.kind) {
-                                "Controller" -> Icons.Rounded.Gamepad
-                                "Audio" -> Icons.Rounded.Headphones
-                                else -> Icons.Rounded.Devices
-                            },
-                            contentDescription = null,
-                            tint = if (dev.connected) SteamColors.SteamGreen else SteamColors.TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Column {
-                            Text(dev.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(dev.kind, color = SteamColors.TextMuted, fontSize = 10.sp)
-                        }
-                    }
-                    Text(
-                        text = if (dev.connected) "Connected" else "Paired",
-                        color = if (dev.connected) SteamColors.SteamGreen else SteamColors.TextMuted,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            }
-        }
-
-        Button(
-            onClick = { onOpenPanel("bluetooth") },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlueDeep),
-            shape = RoundedCornerShape(9.dp)
-        ) {
-            Text("Pair / Manage Bluetooth Devices", fontSize = 11.sp)
-        }
-    }
+    SteamActionButton("Pair / Manage Bluetooth", Icons.Rounded.Bluetooth, primary = true, modifier = Modifier.fillMaxWidth()) { onOpenPanel("bluetooth") }
 }
 
 @Composable
@@ -560,55 +503,42 @@ private fun QamBatteryPowerTab(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(3.dp))
             .background(SteamColors.DeckSurface)
             .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        CircularBatteryGauge(level = b.level, charging = b.charging, size = 116.dp)
+        CircularBatteryGauge(level = b.level, charging = b.charging, size = 112.dp)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("TEMP", color = SteamColors.TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                Text("${b.tempC}°C", color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("VOLTAGE", color = SteamColors.TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                Text("${b.voltageMv} mV", color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("STATUS", color = SteamColors.TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                Text(b.statusLabel, color = if (b.charging) SteamColors.SteamGreen else SteamColors.SteamBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
+            MiniStat("TEMP", "${b.tempC}°C")
+            MiniStat("VOLTAGE", "${b.voltageMv}mV")
+            MiniStat("STATE", b.statusLabel)
         }
     }
 
-    QamToggle("Wake-Up Boot Animation from Sleep", state.settings.playWakeSplash) { c ->
+    SteamToggleRow("Wake-Up Boot Movie", "Animate on resume from OLED sleep", state.settings.playWakeSplash) { c ->
         onUpdateSettings { it.copy(playWakeSplash = c) }
     }
-    QamToggle("OLED Sleep Burn-In Pixel Shift", state.settings.sleepBurnInShift) { c ->
+    SteamToggleRow("OLED Sleep Pixel Shift", "Prevents static burn-in", state.settings.sleepBurnInShift) { c ->
         onUpdateSettings { it.copy(sleepBurnInShift = c) }
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Button(onClick = onSleep, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlue), shape = RoundedCornerShape(10.dp)) {
-            Icon(Icons.Rounded.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Sleep", fontSize = 12.sp)
-        }
-        Button(onClick = onSwitchDesktop, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = SteamColors.DeckSurfaceAlt), shape = RoundedCornerShape(10.dp)) {
-            Icon(Icons.Rounded.Computer, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Desktop", fontSize = 12.sp)
-        }
+        SteamActionButton("Sleep", Icons.Rounded.Bedtime, primary = true, modifier = Modifier.weight(1f), onClick = onSleep)
+        SteamActionButton("Desktop", Icons.Rounded.Computer, modifier = Modifier.weight(1f), onClick = onSwitchDesktop)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = onRestartUi, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-            Text("Restart UI", fontSize = 11.sp)
-        }
-        OutlinedButton(onClick = { onOpenPanel("battery") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-            Text("Battery Usage", fontSize = 11.sp)
-        }
+        SteamActionButton("Restart UI", Icons.Rounded.RestartAlt, modifier = Modifier.weight(1f), onClick = onRestartUi)
+        SteamActionButton("Usage", Icons.Rounded.BatteryStd, modifier = Modifier.weight(1f)) { onOpenPanel("battery") }
+    }
+}
+
+@Composable
+private fun MiniStat(k: String, v: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(k, color = SteamColors.TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+        Text(v, color = Color.White, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -620,255 +550,129 @@ private fun QamControllerTab(
     onOpenRetroid: (String) -> Unit
 ) {
     val s = state.settings
-    Text("Button Layout", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    ControllerLayout.entries.forEach { layout ->
-        val selected = s.controllerLayout == layout
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (selected) SteamColors.SteamBlue.copy(alpha = 0.22f) else SteamColors.DeckSurface)
-                .border(1.dp, if (selected) SteamColors.SteamBlue else Color.Transparent, RoundedCornerShape(10.dp))
-                .clickable { onUpdateSettings { it.copy(controllerLayout = layout) } }
-                .padding(11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(layout.label, color = Color.White, fontSize = 12.sp)
-            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = SteamColors.SteamBlue, modifier = Modifier.size(16.dp))
-        }
-    }
+    SteamNotchedSelector(
+        label = "Face Button Layout",
+        valueText = if (s.controllerLayout == ControllerLayout.XBOX) "Xbox" else "Nintendo",
+        options = ControllerLayout.entries,
+        selected = s.controllerLayout,
+        optionLabel = { if (it == ControllerLayout.XBOX) "Xbox (A/B)" else "Nintendo (B/A)" },
+        onSelect = { lay -> onUpdateSettings { it.copy(controllerLayout = lay) } }
+    )
 
-    QamSlider("Stick Deadzone", "${s.deadzonePercent}%", s.deadzonePercent.toFloat(), 8f..35f) { v ->
+    SteamSliderRow("Stick Deadzone", "${s.deadzonePercent}%", s.deadzonePercent.toFloat(), 8f..35f) { v ->
         onUpdateSettings { it.copy(deadzonePercent = v.toInt()) }
     }
-    QamSlider(
-        "Desktop Joystick Cursor Speed",
-        String.format(Locale.US, "%.1fx", s.desktopCursorSpeed),
-        s.desktopCursorSpeed,
-        0.4f..2.2f
-    ) { v ->
+    SteamSliderRow("Desktop Cursor Speed", String.format(Locale.US, "%.1fx", s.desktopCursorSpeed), s.desktopCursorSpeed, 0.4f..2.2f) { v ->
         onUpdateSettings { it.copy(desktopCursorSpeed = v) }
     }
-    QamToggle("Navigation Haptics", s.hapticsEnabled) { checked ->
-        onUpdateSettings { it.copy(hapticsEnabled = checked) }
-    }
-    OutlinedButton(onClick = onTestHaptic, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
-        Icon(Icons.Rounded.Vibration, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Test Haptic Pulse", fontSize = 12.sp)
-    }
+    SteamToggleRow("Navigation Haptics", checked = s.hapticsEnabled) { c -> onUpdateSettings { it.copy(hapticsEnabled = c) } }
+    SteamActionButton("Test Haptic Pulse", Icons.Rounded.Vibration, modifier = Modifier.fillMaxWidth(), onClick = onTestHaptic)
 
-    HorizontalDivider(color = SteamColors.BorderSubtle)
+    SteamSectionHeader("JOYSTICK RGB RINGS", s.stickRgbEffect.label)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(3.dp))
+            .background(SteamColors.DeckSurface)
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column {
-            Text("Joystick RGB Rings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("Effect: ${s.stickRgbEffect.label}", color = SteamColors.SteamBlue, fontSize = 11.sp)
-        }
-        StickRgbRingPreview(
-            effect = s.stickRgbEffect.label,
-            hexColor = s.stickLedHex,
-            brightness = s.stickLedBrightness,
-            off = s.stickLedOff,
-            size = 48.dp
+        val swatches = listOf(
+            "#1A9FFF" to Color(0xFF1A9FFF),
+            "#59BF40" to Color(0xFF59BF40),
+            "#A855F7" to Color(0xFFA855F7),
+            "#EF4444" to Color(0xFFEF4444),
+            "#F59E0B" to Color(0xFFF59E0B),
+            "#FFFFFF" to Color.White
         )
-    }
-
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-        StickRgbEffect.entries.forEach { eff ->
-            val sel = s.stickRgbEffect == eff
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (sel) SteamColors.SteamBlue else SteamColors.DeckSurface)
-                    .clickable { onUpdateSettings { it.copy(stickRgbEffect = eff, stickLedOff = eff == StickRgbEffect.OFF) } }
-                    .padding(vertical = 7.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(eff.label.take(6), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            swatches.forEach { (hex, col) ->
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(col)
+                        .border(if (!s.stickLedOff && s.stickLedHex == hex) 2.5.dp else 1.dp, if (!s.stickLedOff && s.stickLedHex == hex) Color.White else SteamColors.BorderSubtle, CircleShape)
+                        .clickable { onUpdateSettings { it.copy(stickLedOff = false, stickLedHex = hex) } }
+                )
             }
         }
+        StickRgbRingPreview(s.stickRgbEffect.label, s.stickLedHex, s.stickLedBrightness, s.stickLedOff, size = 44.dp)
     }
 
-    val swatches = listOf(
-        "#1A9FFF" to Color(0xFF1A9FFF),
-        "#59BF40" to Color(0xFF59BF40),
-        "#A855F7" to Color(0xFFA855F7),
-        "#EF4444" to Color(0xFFEF4444),
-        "#F59E0B" to Color(0xFFF59E0B),
-        "#FFFFFF" to Color.White
+    SteamNotchedSelector(
+        label = "LED Effect",
+        valueText = s.stickRgbEffect.label,
+        options = StickRgbEffect.entries,
+        selected = s.stickRgbEffect,
+        optionLabel = { it.label.take(6) },
+        onSelect = { eff -> onUpdateSettings { it.copy(stickRgbEffect = eff, stickLedOff = eff == StickRgbEffect.OFF) } }
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        swatches.forEach { (hex, col) ->
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(col)
-                    .border(
-                        width = if (!s.stickLedOff && s.stickLedHex == hex) 2.5.dp else 1.dp,
-                        color = if (!s.stickLedOff && s.stickLedHex == hex) Color.White else SteamColors.BorderSubtle,
-                        shape = CircleShape
-                    )
-                    .clickable { onUpdateSettings { it.copy(stickLedOff = false, stickLedHex = hex) } }
-            )
-        }
-    }
-    QamSlider("Stick LED Brightness", "${s.stickLedBrightness}%", s.stickLedBrightness.toFloat(), 10f..100f) { v ->
+    SteamSliderRow("LED Brightness", "${s.stickLedBrightness}%", s.stickLedBrightness.toFloat(), 10f..100f) { v ->
         onUpdateSettings { it.copy(stickLedBrightness = v.toInt()) }
     }
-    OutlinedButton(onClick = { onOpenRetroid("led") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
-        Text("Open Retroid RGB Settings", fontSize = 12.sp)
-    }
+    SteamActionButton("Open Retroid RGB Settings", Icons.Rounded.OpenInNew, modifier = Modifier.fillMaxWidth()) { onOpenRetroid("led") }
 }
 
 @Composable
-private fun QamSystemBootTab(
+private fun QamHelpBootTab(
     state: FlipOsUiState,
     onUpdateSettings: ((FlipSettings) -> FlipSettings) -> Unit,
     onRecheckProbe: () -> Unit,
     onPreviewBootSplash: () -> Unit,
+    onOpenChordGuide: () -> Unit,
     onOpenRetroid: (String) -> Unit
 ) {
-    val p = state.hardwareProbe
-    Text("Quick Boot-Up Screen Selector", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    SteamActionButton("View Controller Chord Shortcuts", Icons.Rounded.KeyboardCommandKey, primary = true, modifier = Modifier.fillMaxWidth(), onClick = onOpenChordGuide)
+
+    SteamSectionHeader("BOOT-UP MOVIE", state.settings.bootSplashStyle.label)
     BootSplashStyle.entries.forEach { st ->
         val sel = state.settings.bootSplashStyle == st
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (sel) Color(st.accentHex).copy(alpha = 0.22f) else SteamColors.DeckSurface)
-                .border(1.dp, if (sel) Color(st.accentHex) else Color.Transparent, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(3.dp))
+                .background(if (sel) SteamColors.FocusWhite else SteamColors.DeckSurface)
                 .clickable { onUpdateSettings { it.copy(bootSplashStyle = st, customBootAccentHex = "") } }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text(st.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(st.description, color = SteamColors.TextSecondary, fontSize = 10.sp)
+                Text(st.label, color = if (sel) SteamColors.FocusTextDark else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(st.description, color = if (sel) SteamColors.FocusTextDark.copy(alpha = 0.7f) else SteamColors.TextMuted, fontSize = 10.sp)
             }
             Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(Color(st.accentHex)))
         }
     }
-    Button(
-        onClick = onPreviewBootSplash,
-        modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlue),
-        shape = RoundedCornerShape(10.dp)
-    ) {
-        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text("Preview Boot-Up Animation", fontSize = 12.sp)
-    }
+    SteamActionButton("Preview Boot-Up Movie", Icons.Rounded.PlayArrow, green = true, modifier = Modifier.fillMaxWidth(), onClick = onPreviewBootSplash)
 
-    HorizontalDivider(color = SteamColors.BorderSubtle)
+    SteamSectionHeader("KERNEL & ROOT PROBE")
+    val p = state.hardwareProbe
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(3.dp))
             .background(SteamColors.DeckSurface)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(11.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        ProbeRow("Rust JNI Core", if (state.telemetry.rustEngineActive) "Loaded (Native)" else "Fallback")
+        ProbeRow("Rust Core", if (state.telemetry.rustEngineActive) "Loaded (JNI)" else "Fallback")
         ProbeRow("Kernel", state.telemetry.kernelVersion)
-        ProbeRow("Root Access (su)", if (p.hasRoot) "Granted" else "Unrooted Stock")
-        ProbeRow("Fan / LED / CPU", "${p.fanNodes.size} / ${p.ledNodes.size} / ${p.cpuNodes.size} nodes")
-        ProbeRow("Retroid App", if (p.hasRetroidSettings) p.retroidPackage else "Not detected")
+        ProbeRow("Root (su)", if (p.hasRoot) "Granted" else "Unrooted")
+        ProbeRow("Sysfs Nodes", "Fan ${p.fanNodes.size} · LED ${p.ledNodes.size} · CPU ${p.cpuNodes.size}")
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = onRecheckProbe, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-            Text("Re-Probe", fontSize = 11.sp)
-        }
-        OutlinedButton(onClick = { onOpenRetroid("handheld") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-            Text("Retroid App", fontSize = 11.sp)
-        }
+        SteamActionButton("Re-Probe", Icons.Rounded.Refresh, modifier = Modifier.weight(1f), onClick = onRecheckProbe)
+        SteamActionButton("Retroid App", Icons.Rounded.Settings, modifier = Modifier.weight(1f)) { onOpenRetroid("handheld") }
     }
 }
 
 @Composable
 private fun ProbeRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = SteamColors.TextSecondary, fontSize = 11.sp)
+        Text(label, color = SteamColors.TextMuted, fontSize = 11.sp)
         Text(value, color = Color.White, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-    }
-}
-
-@Composable
-fun QamSlider(
-    label: String,
-    valueLabel: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
-) {
-    Column {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = SteamColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Text(valueLabel, color = SteamColors.SteamBlue, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-        }
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = SteamColors.SteamBlue,
-                inactiveTrackColor = SteamColors.DeckSurfaceAlt
-            )
-        )
-    }
-}
-
-@Composable
-fun QamToggle(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(SteamColors.DeckSurface)
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = SteamColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = SteamColors.SteamBlue
-            )
-        )
-    }
-}
-
-@Composable
-private fun QamActionTile(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) SteamColors.SteamBlue.copy(alpha = 0.22f) else SteamColors.DeckSurface)
-            .border(1.dp, if (active) SteamColors.SteamBlue.copy(alpha = 0.6f) else SteamColors.BorderSubtle, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(icon, contentDescription = null, tint = if (active) SteamColors.SteamBlue else SteamColors.TextPrimary, modifier = Modifier.size(19.dp))
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

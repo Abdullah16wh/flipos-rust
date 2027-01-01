@@ -1,19 +1,17 @@
-# FlipOS Native v3 (Rust Core + Kotlin Jetpack Compose)
+# FlipOS Native v4 — Authentic SteamOS 3 + KDE Plasma 6 (Rust + Kotlin Compose)
 
-A rich, hardware-accelerated native SteamOS 3 + KDE Plasma Desktop OS shell built specifically for the **Retroid Pocket Flip 2** and Snapdragon Android handhelds.
+A ground-up native Android rebuild engineered to match the authentic visual architecture, navigation language, and depth of **SteamOS 3 Gaming Mode** and **KDE Plasma 6 Breeze Dark Desktop Mode** on the **Retroid Pocket Flip 2**.
 
-## Highlights in v3
-- **Rust Native Systems & DSP Engine (`rust/flipos_core` via `cargo-ndk` + JNI)**
-  - Real-time `/proc/stat` CPU %, per-cluster CPU MHz, Adreno GPU load/clock, Snapdragon thermal zone SoC temp, `/proc/meminfo` RAM, sysfs hardware probing/control (fan PWM, stick RGB, per-cluster clamped CPU/GPU clocks), fast native filesystem scanning, shell execution (`flipfetch`), and procedural 44.1 kHz PCM SteamOS UI sound synthesis.
-- **SteamOS 3 Big Picture Gaming Mode (Jetpack Compose)**
-  - Custom animated vector **FlipOS & SteamOS logos** across top bar, drawers, boot screens, sleep mode, and desktop taskbar.
-  - Smooth `AnimatedContent` route transitions, pulsing OLED focus halos, ambient dynamic hero glow, and live CPU/Temp sparkline graphs.
-  - **Expanded Left `STEAM` Drawer** with full D-pad/joystick navigation, Gaming/System/Power sections, and live system status card.
-  - **Expanded 6-Tab Right Quick Access Menu (`•••`)**: Quick Controls, Performance (with live sparkline graph), Internet & Bluetooth (with live paired devices list), Battery & Power, Controller & Stick RGB, and System & Boot Studio.
-  - **5 Animated Boot-Up Screens + Custom Boot Studio**: Customize title, subtitle, accent color, animation style, wake-up animation, and pick your own custom PNG/JPG boot logo from Android storage.
-  - **Animated OLED Sleep Mode**: Gentle burn-in-protection drift, live clock/date, battery & charging ring, Wi-Fi/BT status, and optional wake animation.
-- **Full Joystick-Navigable SteamOS KDE Plasma Desktop Mode**
-  - **Left Stick Virtual Mouse Cursor** (hold **A** to click & drag windows/sliders, **Right Stick** to scroll, **LB/RB** to cycle windows, **Start** for Kickoff menu, **Select** for System Tray).
-  - **Installed Android Apps & Emulators right on the Desktop** with real app icons + pin/unpin support.
-  - **Real KDE Plasma System Tray Flyouts** on the taskbar for **Internet (Wi-Fi)**, **Bluetooth (paired devices)**, **Battery & Power**, and **Audio**.
-  - 7 draggable multi-window apps: Dolphin File Manager (with microSD + ROM tags), Konsole Terminal, System Monitor (live Rust graphs), Discover App Center, Gamepad Diagnostic, Kate Notes, and System Settings.
+## What Makes v4 Authentic (Not a Generic Material App)
+- **Valve SteamOS 3 Visual System**: True slate-navy surface hierarchy (`#0E141B` / `#171D25` / `#23262E` / `#3D4450`), sharp `3dp`–`4dp` console capsule geometry, crisp **solid white active-focus rows** in menus/settings, animated pulsing white focus rings on game capsules, and custom Valve-style flat track sliders, notched step bars, pill toggles, and segmented controls.
+- **Rust Native Systems & DSP Core (`rust/flipos_core` via `cargo-ndk` + JNI)**: Live `/proc/stat` CPU %, per-cluster CPU MHz, Adreno KGSL GPU load/clock, Snapdragon thermal zones, `/proc/meminfo`, batched root (`su`) sysfs controls for fan/RGB/clocks, native storage browsing with ROM tagging, shell execution (`flipfetch`), and procedural 44.1 kHz PCM SteamOS UI sound effects.
+- **Authentic Gaming Mode**:
+  - **Home**: Full-bleed ambient hero stage, Wide *Recent* capsule + vertical 2:3 game capsules with Deck Verified badges, **What's New** system activity cards, and **Collections** with 2×2 collage artwork tiles.
+  - **Library**: LB/RB tabs (*All*, *Favorites*, *Emulators*, *Streaming*, *Android Apps*, *Collections*), emulator platform filters, live search, and dynamic D-pad grid tracking.
+  - **Game Details**: Full-bleed hero, iconic green `PLAY` strip with Cloud/Last Played/Play Time/Size/Verified columns, toolbar (Controller, Properties, Pin to Desktop, Favorite, App Info), and tabbed **Overview / Performance / Controller / Info** pages.
+  - **Storage Manager**: Real `StatFs` internal & microSD stacked color-coded storage bar (Games, Emulators, Apps, System, Free).
+  - **Left `STEAM` Menu** & **7-Tab Right `•••` Quick Access Menu**: Notifications Center, Quick Settings, Performance (0–4 MangoHUD + Frame Limit + Scaling Filter + Live Sparklines), Internet & Bluetooth (paired devices), Battery & Power, Controller & RGB, and Help/Shortcuts.
+  - **MangoHUD Levels 1–4**: Level 1 FPS badge, Level 2 horizontal Steam Deck top telemetry strip + frametime line, Level 3 detailed vertical box, Level 4 full developer HUD.
+  - **5 Animated Boot Screens + Custom Image Studio + OLED Sleep Mode + Optional 4-Digit Gamepad Lock Screen PIN**.
+- **Authentic KDE Plasma 6 Breeze Dark Desktop Mode**:
+  - Draggable **and resizable** Breeze Dark multi-window manager, **Right-Click / X Context Menu**, 5 selectable Plasma wallpapers, live Desktop Widgets, **real installed Android apps & emulators right on the desktop**, two-pane **Kickoff** launcher, real **System Tray flyouts** (Wi-Fi, Bluetooth, Battery, Audio, Notifications), and 60fps **Left Stick Virtual Mouse Cursor** (Hold A to click/drag/resize, Right Stick to scroll, X for context menu, LB/RB to switch windows).

@@ -50,7 +50,6 @@ class MainActivity : ComponentActivity() {
     private val vm: FlipOsViewModel by viewModels()
     private var lastAxisNavMs = 0L
 
-    // Hardware joystick state for 60fps Desktop Virtual Mouse Cursor
     @Volatile private var joyLX = 0f
     @Volatile private var joyLY = 0f
     @Volatile private var joyRY = 0f
@@ -103,7 +102,7 @@ class MainActivity : ComponentActivity() {
             while (isActive) {
                 delay(16L)
                 val st = vm.uiState.value
-                if (st.osMode != OsMode.DESKTOP || st.sleeping || st.bootSplashVisible) {
+                if (st.osMode != OsMode.DESKTOP || st.sleeping || st.bootSplashVisible || st.lockScreenVisible) {
                     if (cursorDownActive) releaseSyntheticTouch()
                     continue
                 }
@@ -131,11 +130,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Right Stick vertical scroll inside Desktop windows/lists
                 if (abs(ry) > 0.25f) {
                     scrollTick++
                     if (scrollTick % 2 == 0) {
-                        dispatchSyntheticScroll(cursorX, cursorY, -ry * 1.4f)
+                        dispatchSyntheticScroll(cursorX, cursorY, -ry * 1.45f)
                     }
                 }
             }
@@ -166,11 +164,7 @@ class MainActivity : ComponentActivity() {
         val now = SystemClock.uptimeMillis()
         val ev = MotionEvent.obtain(
             if (action == MotionEvent.ACTION_DOWN) now else cursorDownTime,
-            now,
-            action,
-            x,
-            y,
-            0
+            now, action, x, y, 0
         )
         ev.source = InputDevice.SOURCE_TOUCHSCREEN
         try {
@@ -218,17 +212,19 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            // Desktop Mode joystick cursor click/drag & D-pad nudge
-            if (st.osMode == OsMode.DESKTOP && !st.sleeping && !st.bootSplashVisible) {
+            if (st.osMode == OsMode.DESKTOP && !st.sleeping && !st.bootSplashVisible && !st.lockScreenVisible) {
                 val nintendo = st.settings.controllerLayout == ControllerLayout.NINTENDO
                 val isClickBtn = (if (nintendo) code == KeyEvent.KEYCODE_BUTTON_B else code == KeyEvent.KEYCODE_BUTTON_A) ||
                     code == KeyEvent.KEYCODE_BUTTON_R2 ||
                     code == KeyEvent.KEYCODE_BUTTON_THUMBL ||
                     code == KeyEvent.KEYCODE_DPAD_CENTER
                 if (isClickBtn) {
-                    if (event.repeatCount == 0) {
-                        pressSyntheticTouch()
-                    }
+                    if (event.repeatCount == 0) pressSyntheticTouch()
+                    return true
+                }
+                if (code == KeyEvent.KEYCODE_BUTTON_X && event.repeatCount == 0) {
+                    val dens = resources.displayMetrics.density.coerceAtLeast(1f)
+                    vm.showDesktopContextMenu(cursorX / dens, cursorY / dens)
                     return true
                 }
                 val step = 28f * resources.displayMetrics.density
@@ -326,7 +322,6 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            // In Gaming Mode, use Left Stick / Hat for snappy directional navigation
             if (vm.uiState.value.osMode == OsMode.GAMING) {
                 val now = SystemClock.uptimeMillis()
                 if (now - lastAxisNavMs >= 175L) {
@@ -378,25 +373,31 @@ fun FlipOsRoot(
     onPickCustomBootImage: () -> Unit
 ) {
     val state by vm.uiState.collectAsState()
+    val canvasBg = if (state.settings.oledPureBlack) SteamColors.OledBlack else SteamColors.DeckCanvas
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SteamColors.OledBlack)
+            .background(canvasBg)
     ) {
         if (state.osMode == OsMode.DESKTOP) {
             DesktopModeScreen(
                 state = state,
                 onReturnToGamingMode = vm::returnToGamingMode,
                 onSleep = vm::enterSleepMode,
+                onRestartUi = vm::restartUiWithSplash,
                 onOpenWindow = vm::openDesktopApp,
                 onCloseWindow = vm::closeDesktopWindow,
                 onMinimizeWindow = vm::minimizeDesktopWindow,
                 onToggleMaximizeWindow = vm::toggleMaximizeDesktopWindow,
                 onFocusWindow = vm::focusDesktopWindow,
                 onDragWindow = vm::dragDesktopWindow,
+                onResizeWindow = vm::resizeDesktopWindow,
                 onToggleKickoff = vm::toggleKickoffMenu,
                 onToggleTrayPopup = vm::toggleDesktopTrayPopup,
+                onShowContextMenu = vm::showDesktopContextMenu,
+                onHideContextMenu = vm::hideDesktopContextMenu,
+                onClearNotifications = vm::clearNotifications,
                 onNavigateDir = vm::loadDirectory,
                 onRunTerminal = vm::runTerminalCommand,
                 onUpdateNotes = vm::updateDesktopNotes,
@@ -425,10 +426,10 @@ fun FlipOsRoot(
                     AnimatedContent(
                         targetState = state.route,
                         transitionSpec = {
-                            (fadeIn(tween(200)) + scaleIn(initialScale = 0.985f, animationSpec = tween(200))) togetherWith
-                                fadeOut(tween(150))
+                            (fadeIn(tween(190)) + scaleIn(initialScale = 0.985f, animationSpec = tween(190))) togetherWith
+                                fadeOut(tween(140))
                         },
-                        label = "routeTransition"
+                        label = "routeAnim"
                     ) { currentRoute ->
                         when (currentRoute) {
                             MainRoute.HOME -> HomeScreen(
@@ -440,8 +441,9 @@ fun FlipOsRoot(
                                     vm.setLibraryTab(tab)
                                     vm.navigate(MainRoute.LIBRARY)
                                 },
+                                onNavigate = { r, cat -> vm.navigate(r, cat) },
                                 onSwitchDesktop = vm::switchToDesktopMode,
-                                onSleep = vm::enterSleepMode,
+                                onOpenChordGuide = { vm.setChordGuideOpen(true) },
                                 onRescan = { vm.refreshInstalledApps(false) }
                             )
                             MainRoute.LIBRARY -> LibraryScreen(
@@ -455,11 +457,38 @@ fun FlipOsRoot(
                                 onOpenGame = vm::openGameDetail,
                                 onLaunchGame = vm::launchApp
                             )
+                            MainRoute.COLLECTIONS -> CollectionsScreen(
+                                state = state,
+                                onOpenLibraryTab = { tab ->
+                                    vm.setLibraryTab(tab)
+                                    vm.navigate(MainRoute.LIBRARY)
+                                },
+                                onOpenEmulatorPlatform = { plat ->
+                                    vm.setLibraryTab(LibraryTab.EMULATORS)
+                                    vm.setLibraryPlatformFilter(plat)
+                                    vm.navigate(MainRoute.LIBRARY)
+                                }
+                            )
+                            MainRoute.MEDIA -> MediaBootScreen(
+                                state = state,
+                                onSelectBootStyle = { st -> vm.updateSettings { it.copy(bootSplashStyle = st, customBootAccentHex = "") } },
+                                onPreviewBoot = { vm.previewBootSplash(false) },
+                                onPickCustomImage = onPickCustomBootImage,
+                                onClearCustomImage = vm::clearCustomBootImage
+                            )
+                            MainRoute.STORAGE -> StorageManagerScreen(
+                                state = state,
+                                onRefresh = vm::refreshStorage,
+                                onOpenGame = vm::openGameDetail,
+                                onOpenAndroidStorage = { vm.hardware.openSystemPanel("storage") }
+                            )
                             MainRoute.GAME_DETAIL -> {
                                 val game = state.selectedGame
                                 if (game != null) {
                                     GameDetailScreen(
                                         game = game,
+                                        state = state,
+                                        onTabChange = vm::setGameDetailTab,
                                         onBack = { vm.navigate(state.previousRoute) },
                                         onPlay = { vm.launchApp(game) },
                                         onToggleFavorite = { vm.toggleFavorite(game.packageName) },
@@ -477,6 +506,9 @@ fun FlipOsRoot(
                                 onPickCustomBootImage = onPickCustomBootImage,
                                 onClearCustomBootImage = vm::clearCustomBootImage,
                                 onTestSleepMode = vm::enterSleepMode,
+                                onClearNotifications = vm::clearNotifications,
+                                onRefreshStorage = vm::refreshStorage,
+                                onOpenGame = vm::openGameDetail,
                                 onRequestPermissions = vm::requestPermissions,
                                 onOpenPanel = vm.hardware::openSystemPanel,
                                 onOpenRetroid = { vm.hardware.openRetroidHandheldSettings(it) },
@@ -489,12 +521,10 @@ fun FlipOsRoot(
                     }
 
                     PerformanceOverlayHud(
-                        level = state.settings.overlayLevel,
-                        telemetry = state.telemetry,
-                        battery = state.battery,
+                        state = state,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = 14.dp, top = 8.dp)
+                            .padding(start = 10.dp, top = 6.dp)
                     )
                 }
 
@@ -521,6 +551,7 @@ fun FlipOsRoot(
                 onClose = { vm.toggleQuickAccess(false) },
                 onTabChange = vm::setQuickAccessTab,
                 onUpdateSettings = vm::updateSettings,
+                onClearNotifications = vm::clearNotifications,
                 onExpandShade = {
                     vm.toggleQuickAccess(false)
                     if (!vm.hardware.expandQuickSettings()) {
@@ -536,6 +567,7 @@ fun FlipOsRoot(
                     vm.toggleQuickAccess(false)
                     vm.previewBootSplash(false)
                 },
+                onOpenChordGuide = { vm.setChordGuideOpen(true) },
                 onTestHaptic = { vm.haptic("heavy") },
                 onSleep = vm::enterSleepMode,
                 onRestartUi = vm::restartUiWithSplash,
@@ -544,11 +576,11 @@ fun FlipOsRoot(
         }
 
         if (state.settings.nightMode) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x16FF9800))
-            )
+            Box(modifier = Modifier.fillMaxSize().background(Color(0x16FF9800)))
+        }
+
+        if (state.chordGuideOpen) {
+            ChordGuideOverlay(onDismiss = { vm.setChordGuideOpen(false) })
         }
 
         if (state.powerMenuOpen) {
@@ -568,10 +600,10 @@ fun FlipOsRoot(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 58.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xF2121722))
-                    .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .padding(bottom = 54.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xF5171D25))
+                    .border(1.dp, SteamColors.SteamBlue, RoundedCornerShape(3.dp))
                     .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
                 Text(msg, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -579,9 +611,15 @@ fun FlipOsRoot(
         }
 
         if (state.sleeping) {
-            SleepScreenOverlay(
-                state = state,
-                onWake = vm::wakeFromSleep
+            SleepScreenOverlay(state = state, onWake = vm::wakeFromSleep)
+        }
+
+        if (state.lockScreenVisible && !state.sleeping && !state.bootSplashVisible) {
+            LockScreenOverlay(
+                userName = state.settings.userName,
+                hasError = state.lockPinError,
+                onSubmitPin = vm::submitLockPin,
+                onClearError = vm::clearLockPinError
             )
         }
 

@@ -13,13 +13,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +30,9 @@ import com.flipos.nativeos.model.GameApp
 import com.flipos.nativeos.model.LibraryTab
 import com.flipos.nativeos.state.FlipOsUiState
 import com.flipos.nativeos.ui.components.GameCardArtwork
+import com.flipos.nativeos.ui.components.SteamActionButton
 import com.flipos.nativeos.ui.theme.SteamColors
+import java.util.Locale
 
 @Composable
 fun LibraryScreen(
@@ -44,6 +46,7 @@ fun LibraryScreen(
     onOpenGame: (GameApp) -> Unit,
     onLaunchGame: (GameApp) -> Unit
 ) {
+    val canvasBg = if (state.settings.oledPureBlack) SteamColors.OledBlack else SteamColors.DeckCanvas
     val list = state.filteredLibraryGames
     val gridState = rememberLazyGridState()
     val safeFocus = state.focusedLibraryIndex.coerceIn(0, (list.size - 1).coerceAtLeast(0))
@@ -57,14 +60,15 @@ fun LibraryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SteamColors.OledBlack)
+            .background(canvasBg)
     ) {
+        // Authentic SteamOS 3 Flat Underlined LB/RB Tab Strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SteamColors.DeckBg)
+                .background(SteamColors.DeckPanel)
                 .border(0.5.dp, SteamColors.BorderSubtle)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -73,70 +77,56 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                BumperTag("LB")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BumperKey("LB")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(LibraryTab.entries) { tab ->
                         val active = state.libraryTab == tab
-                        Box(
+                        Column(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) SteamColors.SteamBlue else SteamColors.DeckSurface)
+                                .clip(RoundedCornerShape(3.dp))
                                 .clickable { onTabChange(tab) }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = tab.label,
-                                color = if (active) Color.White else SteamColors.TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                text = tab.label.uppercase(Locale.US),
+                                color = if (active) Color.White else SteamColors.TextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(42.dp)
+                                    .height(2.5.dp)
+                                    .background(if (active) SteamColors.SteamBlue else Color.Transparent)
                             )
                         }
                     }
                 }
-                BumperTag("RB")
+                BumperKey("RB")
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onCycleSort,
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Rounded.Sort, contentDescription = null, tint = SteamColors.SteamBlue, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(state.librarySort.label, color = Color.White, fontSize = 11.sp)
-                }
-                Button(
-                    onClick = onRescan,
-                    colors = ButtonDefaults.buttonColors(containerColor = SteamColors.DeckSurfaceAlt),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = SteamColors.SteamBlue, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Scan", color = Color.White, fontSize = 11.sp)
-                }
+                SteamActionButton(state.librarySort.label, Icons.Rounded.Sort, onClick = onCycleSort)
+                SteamActionButton("Rescan", Icons.Rounded.Refresh, primary = true, onClick = onRescan)
             }
         }
 
-        // Emulator platform filter chips
         if (state.libraryTab == LibraryTab.EMULATORS && state.availableEmulatorPlatforms.isNotEmpty()) {
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF06080D))
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                    .background(SteamColors.DeckBg)
+                    .padding(horizontal = 18.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item {
-                    PlatformChip("ALL", state.libraryPlatformFilter == "ALL") {
-                        onPlatformFilterChange("ALL")
-                    }
+                    PlatformFilterPill("ALL", state.libraryPlatformFilter == "ALL") { onPlatformFilterChange("ALL") }
                 }
                 items(state.availableEmulatorPlatforms) { plat ->
-                    PlatformChip(plat, state.libraryPlatformFilter == plat) {
-                        onPlatformFilterChange(plat)
-                    }
+                    PlatformFilterPill(plat, state.libraryPlatformFilter == plat) { onPlatformFilterChange(plat) }
                 }
             }
         }
@@ -144,93 +134,85 @@ fun LibraryScreen(
         if (list.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (state.scanningApps) "Scanning device APKs..." else "No matching apps in this tab",
-                    color = SteamColors.TextSecondary,
+                    text = if (state.scanningApps) "Scanning installed APKs..." else "No titles match this filter.",
+                    color = SteamColors.TextMuted,
                     fontSize = 14.sp
                 )
             }
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val cols = ((maxWidth.value - 36f) / 166f).toInt().coerceIn(2, 7)
+                val cols = ((maxWidth.value - 36f) / 158f).toInt().coerceIn(2, 7)
                 LaunchedEffect(cols) { onGridColsMeasured(cols) }
 
                 LazyVerticalGrid(
                     state = gridState,
                     columns = GridCells.Fixed(cols),
                     contentPadding = PaddingValues(18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(list, key = { _, g -> g.packageName }) { idx, game ->
                         val focused = idx == safeFocus
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(SteamColors.DeckCard)
-                                .border(
-                                    width = if (focused) 2.5.dp else 1.dp,
-                                    color = if (focused) Color.White else SteamColors.BorderSubtle,
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .clickable {
-                                    onFocusIndex(idx)
-                                    onOpenGame(game)
-                                }
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(145.dp)
+                                    .height(176.dp)
+                                    .border(
+                                        width = if (focused) 2.5.dp else 0.dp,
+                                        color = if (focused) SteamColors.FocusWhite else Color.Transparent,
+                                        shape = RoundedCornerShape(4.dp)
+                                    )
+                                    .padding(if (focused) 3.dp else 0.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .border(
+                                        width = if (focused) 0.dp else 1.dp,
+                                        color = SteamColors.BorderSubtle,
+                                        shape = RoundedCornerShape(3.dp)
+                                    )
+                                    .clickable {
+                                        onFocusIndex(idx)
+                                        onOpenGame(game)
+                                    }
                             ) {
                                 GameCardArtwork(app = game, modifier = Modifier.fillMaxSize())
-                                if (game.favorite) {
-                                    Icon(
-                                        Icons.Rounded.Star,
-                                        contentDescription = null,
-                                        tint = SteamColors.WarningAmber,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(8.dp)
-                                            .size(17.dp)
-                                    )
-                                }
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .padding(8.dp)
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .padding(7.dp)
+                                        .size(30.dp)
+                                        .clip(RoundedCornerShape(3.dp))
                                         .background(SteamColors.SteamGreen)
                                         .clickable { onLaunchGame(game) },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(18.dp))
                                 }
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        Brush.verticalGradient(listOf(SteamColors.DeckCard, SteamColors.DeckSurface))
+                                if (game.favorite) {
+                                    Icon(
+                                        Icons.Rounded.Star,
+                                        contentDescription = null,
+                                        tint = SteamColors.WarningAmber,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(7.dp).size(15.dp)
                                     )
-                                    .padding(10.dp)
-                            ) {
-                                Text(
-                                    text = game.title,
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${game.platform} · ${game.sizeMb} MB",
-                                    color = SteamColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1
-                                )
+                                }
                             }
+                            Text(
+                                text = game.title,
+                                color = if (focused) Color.White else SteamColors.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${game.platform} · ${game.sizeMb} MB",
+                                color = SteamColors.TextMuted,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
@@ -240,31 +222,31 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun PlatformChip(label: String, active: Boolean, onClick: () -> Unit) {
+private fun PlatformFilterPill(label: String, active: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (active) SteamColors.SteamBlue else SteamColors.DeckSurface)
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (active) SteamColors.FocusWhite else SteamColors.DeckSurface)
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 5.dp)
     ) {
         Text(
             text = label,
-            color = if (active) Color.White else SteamColors.TextSecondary,
+            color = if (active) SteamColors.FocusTextDark else SteamColors.TextSecondary,
             fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Bold
         )
     }
 }
 
 @Composable
-private fun BumperTag(text: String) {
+private fun BumperKey(text: String) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(SteamColors.DeckSurfaceAlt)
+            .padding(horizontal = 6.dp, vertical = 3.dp)
     ) {
-        Text(text, color = SteamColors.SteamBlue, fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        Text(text, color = Color.White, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.ExtraBold)
     }
 }

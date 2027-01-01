@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +30,10 @@ import com.flipos.nativeos.model.MainRoute
 import com.flipos.nativeos.state.FlipOsUiState
 import com.flipos.nativeos.ui.theme.SteamColors
 
+/**
+ * Authentic Valve SteamOS 3 Left Navigation Drawer:
+ * Flat #171D25 surface with unmistakable solid WHITE (#FFFFFF) active/focused row + dark text.
+ */
 @Composable
 fun SystemMenuDrawer(
     state: FlipOsUiState,
@@ -42,7 +45,7 @@ fun SystemMenuDrawer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.65f))
+                .background(Color(0xA605080C))
                 .clickable(onClick = onClose)
         )
     }
@@ -55,192 +58,153 @@ fun SystemMenuDrawer(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(316.dp)
-                .background(SteamColors.DeckDrawer)
-                .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.25f))
+                .width(292.dp)
+                .background(SteamColors.DeckPanel)
+                .border(0.5.dp, SteamColors.BorderSubtle)
                 .clickable(enabled = false) {}
-                .padding(16.dp),
+                .padding(vertical = 18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
-                // Branded Header
+                // Brand Header
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        FlipOsLogoMark(size = 34.dp, animated = true)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlipOsLogoMark(size = 30.dp, animated = true)
                         Column {
-                            Text("FlipOS v3", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("FLIPOS", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
                             Text(
-                                text = if (state.telemetry.rustEngineActive) "SteamOS 3 · Rust Engine" else "SteamOS 3 · Native",
+                                text = if (state.telemetry.rustEngineActive) "STEAMOS 3 · RUST CORE" else "STEAMOS 3 · NATIVE",
                                 color = SteamColors.SteamBlue,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace
+                                fontSize = 9.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
-                        tint = SteamColors.TextSecondary,
+                        tint = SteamColors.TextMuted,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(3.dp))
                             .clickable(onClick = onClose)
-                            .padding(6.dp)
+                            .padding(4.dp)
                     )
                 }
 
-                HorizontalDivider(color = SteamColors.BorderSubtle, modifier = Modifier.padding(vertical = 4.dp))
+                Spacer(Modifier.height(10.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(SteamColors.BorderSubtle))
+                Spacer(Modifier.height(8.dp))
 
-                DrawerSectionLabel("GAMING")
-                DrawerNavItem(Icons.Rounded.Home, "Home", state.route == MainRoute.HOME, state.systemMenuFocusIdx == 0) {
-                    onFocusIndex(0); onActivateIndex(0)
-                }
-                DrawerNavItem(Icons.Rounded.SportsEsports, "Library (${state.games.size})", state.route == MainRoute.LIBRARY, state.systemMenuFocusIdx == 1) {
-                    onFocusIndex(1); onActivateIndex(1)
-                }
-                DrawerNavItem(Icons.Rounded.Star, "Favorites", false, state.systemMenuFocusIdx == 2, SteamColors.WarningAmber) {
-                    onFocusIndex(2); onActivateIndex(2)
-                }
-                DrawerNavItem(Icons.Rounded.Gamepad, "Emulators", false, state.systemMenuFocusIdx == 3, Color(0xFF38BDF8)) {
-                    onFocusIndex(3); onActivateIndex(3)
-                }
+                val items = listOf(
+                    Triple(Icons.Rounded.Home, "Home", state.route == MainRoute.HOME),
+                    Triple(Icons.Rounded.SportsEsports, "Library", state.route == MainRoute.LIBRARY),
+                    Triple(Icons.Rounded.GridView, "Collections", state.route == MainRoute.COLLECTIONS),
+                    Triple(Icons.Rounded.PermMedia, "Media & Boot Studio", state.route == MainRoute.MEDIA),
+                    Triple(Icons.Rounded.Storage, "Storage Manager", state.route == MainRoute.STORAGE),
+                    Triple(Icons.Rounded.KeyboardCommandKey, "Controller Shortcuts", state.chordGuideOpen),
+                    Triple(Icons.Rounded.Settings, "Settings", state.route == MainRoute.SETTINGS),
+                    Triple(Icons.Rounded.Computer, "Switch to Desktop", false),
+                    Triple(Icons.Rounded.PowerSettingsNew, "Power", state.powerMenuOpen)
+                )
 
-                DrawerSectionLabel("SYSTEM & CUSTOMIZATION")
-                DrawerNavItem(Icons.Rounded.Settings, "Settings", state.route == MainRoute.SETTINGS, state.systemMenuFocusIdx == 4) {
-                    onFocusIndex(4); onActivateIndex(4)
-                }
-                DrawerNavItem(Icons.Rounded.AutoAwesome, "Boot Screens & Sleep", false, state.systemMenuFocusIdx == 5, Color(0xFFC084FC)) {
-                    onFocusIndex(5); onActivateIndex(5)
-                }
-                DrawerNavItem(Icons.Rounded.Refresh, "Rescan Installed APKs", false, state.systemMenuFocusIdx == 6) {
-                    onFocusIndex(6); onActivateIndex(6)
-                }
-
-                DrawerSectionLabel("DESKTOP & POWER")
-                DrawerNavItem(Icons.Rounded.Computer, "Switch to Desktop", false, state.systemMenuFocusIdx == 7, SteamColors.SteamBlue) {
-                    onFocusIndex(7); onActivateIndex(7)
-                }
-                DrawerNavItem(Icons.Rounded.Bedtime, "Sleep Mode (OLED)", false, state.systemMenuFocusIdx == 8, Color(0xFF60A5FA)) {
-                    onFocusIndex(8); onActivateIndex(8)
-                }
-                DrawerNavItem(Icons.Rounded.PowerSettingsNew, "Power Options", false, state.systemMenuFocusIdx == 9, SteamColors.WarningAmber) {
-                    onFocusIndex(9); onActivateIndex(9)
+                items.forEachIndexed { idx, (icon, label, activeRoute) ->
+                    if (idx == 6) {
+                        Spacer(Modifier.height(8.dp))
+                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(SteamColors.BorderSubtle))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    SteamMenuRow(
+                        icon = icon,
+                        label = label,
+                        focused = state.systemMenuFocusIdx == idx,
+                        activeRoute = activeRoute,
+                        onClick = {
+                            onFocusIndex(idx)
+                            onActivateIndex(idx)
+                        }
+                    )
                 }
             }
 
-            // Live Mini Status Card
+            // Bottom Hardware Footnote
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(3.dp))
                     .background(SteamColors.DeckSurface)
-                    .border(1.dp, SteamColors.BorderSubtle, RoundedCornerShape(12.dp))
                     .padding(11.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(state.settings.userName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "${state.battery.level}% · ${state.telemetry.socTempC.toInt()}°C",
+                        "${state.battery.level}% · ${state.telemetry.socTempC.toInt()}°C",
                         color = SteamColors.SteamBlue,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (state.network.wifiConnected) state.network.ssid.ifBlank { "Wi-Fi Online" } else "Offline",
-                        color = SteamColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
-                    Text(
-                        text = "CPU ${state.telemetry.cpuPercent.toInt()}% · RAM ${state.telemetry.ramUsedMb}MB",
-                        color = SteamColors.TextMuted,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
+                Text(
+                    text = "Retroid Pocket Flip 2 · ${state.games.size} installed titles",
+                    color = SteamColors.TextMuted,
+                    fontSize = 10.sp
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DrawerSectionLabel(text: String) {
-    Text(
-        text = text,
-        color = SteamColors.TextMuted,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.2.sp,
-        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp)
-    )
-}
-
-@Composable
-private fun DrawerNavItem(
+private fun SteamMenuRow(
     icon: ImageVector,
     label: String,
-    activeRoute: Boolean,
     focused: Boolean,
-    accent: Color = Color.White,
+    activeRoute: Boolean,
     onClick: () -> Unit
 ) {
+    // Authentic SteamOS 3: solid crisp WHITE highlight bar when focused!
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
-                    focused -> SteamColors.SteamBlue.copy(alpha = 0.28f)
+                    focused -> SteamColors.FocusWhite
                     activeRoute -> SteamColors.DeckSurface
                     else -> Color.Transparent
                 }
             )
-            .border(
-                width = if (focused) 1.5.dp else 1.dp,
-                color = when {
-                    focused -> Color.White.copy(alpha = 0.9f)
-                    activeRoute -> SteamColors.SteamBlue.copy(alpha = 0.5f)
-                    else -> Color.Transparent
-                },
-                shape = RoundedCornerShape(10.dp)
-            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 22.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (focused || activeRoute) SteamColors.SteamBlue else accent,
-            modifier = Modifier.size(19.dp)
+            tint = when {
+                focused -> SteamColors.FocusTextDark
+                activeRoute -> SteamColors.SteamBlue
+                else -> SteamColors.TextSecondary
+            },
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = label,
-            color = if (focused || activeRoute) Color.White else SteamColors.TextPrimary,
-            fontSize = 13.sp,
+            color = if (focused) SteamColors.FocusTextDark else Color.White,
+            fontSize = 14.sp,
             fontWeight = if (focused || activeRoute) FontWeight.Bold else FontWeight.Medium
         )
     }

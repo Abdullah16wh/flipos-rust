@@ -27,6 +27,8 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -47,8 +49,8 @@ import java.util.Locale
 
 class AndroidHardwareBridge(private val context: Context) {
 
-    private val prefs = context.getSharedPreferences("flipos_native_v3_prefs", Context.MODE_PRIVATE)
-    private val iconCache = LruCache<String, ImageBitmap>(160)
+    private val prefs = context.getSharedPreferences("flipos_native_v4_prefs", Context.MODE_PRIVATE)
+    private val iconCache = LruCache<String, ImageBitmap>(180)
     private var cachedRetroidPkg: String? = null
     private var retroidScanned = false
     private val customBootFile: File
@@ -77,6 +79,46 @@ class AndroidHardwareBridge(private val context: Context) {
         "moonlight", "steamlink", "chiaki", "psplay", "pxplay", "xbplay",
         "xcloud", "geforcenow", "parsec", "sunshine", "remoteplay", "xbox"
     )
+
+    fun readStorageVolumes(): List<StorageVolumeStats> {
+        val list = ArrayList<StorageVolumeStats>()
+        try {
+            val dataDir = Environment.getDataDirectory()
+            val sf = StatFs(dataDir.path)
+            val totalGb = sf.totalBytes / (1024f * 1024f * 1024f)
+            val freeGb = sf.availableBytes / (1024f * 1024f * 1024f)
+            list.add(
+                StorageVolumeStats(
+                    label = "Internal Drive",
+                    path = "/storage/emulated/0",
+                    totalGb = totalGb,
+                    usedGb = (totalGb - freeGb).coerceAtLeast(0f),
+                    freeGb = freeGb,
+                    available = true
+                )
+            )
+        } catch (_: Exception) {}
+
+        val sdPath = detectExternalSdPath()
+        if (sdPath != null) {
+            try {
+                val sf = StatFs(sdPath)
+                val totalGb = sf.totalBytes / (1024f * 1024f * 1024f)
+                val freeGb = sf.availableBytes / (1024f * 1024f * 1024f)
+                list.add(
+                    StorageVolumeStats(
+                        label = "microSD Card",
+                        path = sdPath,
+                        totalGb = totalGb,
+                        usedGb = (totalGb - freeGb).coerceAtLeast(0f),
+                        freeGb = freeGb,
+                        available = true
+                    )
+                )
+            } catch (_: Exception) {}
+        }
+        return list
+    }
 
     fun scanInstalledApps(): List<GameApp> {
         val pm = context.packageManager
@@ -627,13 +669,13 @@ class AndroidHardwareBridge(private val context: Context) {
         return null
     }
 
-    // Persistence
     fun loadSettings(): FlipSettings {
         val raw = prefs.getString("settings_json", null) ?: return FlipSettings()
         return try {
             val o = JSONObject(raw)
             FlipSettings(
                 userName = o.optString("userName", "Flip 2 Player"),
+                oledPureBlack = o.optBoolean("oledPureBlack", false),
                 brightnessPercent = o.optInt("brightnessPercent", 82),
                 volumePercent = o.optInt("volumePercent", 70),
                 muted = o.optBoolean("muted", false),
@@ -642,7 +684,12 @@ class AndroidHardwareBridge(private val context: Context) {
                 nightMode = o.optBoolean("nightMode", false),
                 hapticsEnabled = o.optBoolean("hapticsEnabled", true),
                 hapticStrength = o.optInt("hapticStrength", 80),
-                overlayLevel = OverlayLevel.entries.getOrElse(o.optInt("overlayLevel", 2)) { OverlayLevel.COMPACT },
+                overlayLevel = OverlayLevel.entries.getOrElse(o.optInt("overlayLevel", 2)) { OverlayLevel.HORIZONTAL_STRIP },
+                frameLimitFps = o.optInt("frameLimitFps", 60),
+                scalingFilter = ScalingFilter.entries.getOrElse(o.optInt("scalingFilter", 0)) { ScalingFilter.LINEAR },
+                allowTearing = o.optBoolean("allowTearing", false),
+                halfRateShading = o.optBoolean("halfRateShading", false),
+                advancedPerfView = o.optBoolean("advancedPerfView", true),
                 powerMode = PowerMode.entries.getOrElse(o.optInt("powerMode", 1)) { PowerMode.STANDARD },
                 fanMode = FanMode.entries.getOrElse(o.optInt("fanMode", 2)) { FanMode.SMART },
                 manualFanEnabled = o.optBoolean("manualFanEnabled", false),
@@ -656,6 +703,8 @@ class AndroidHardwareBridge(private val context: Context) {
                 controllerLayout = ControllerLayout.entries.getOrElse(o.optInt("controllerLayout", 0)) { ControllerLayout.XBOX },
                 deadzonePercent = o.optInt("deadzonePercent", 15),
                 desktopCursorSpeed = o.optDouble("desktopCursorSpeed", 1.0).toFloat().coerceIn(0.4f, 2.2f),
+                desktopWallpaper = DesktopWallpaperStyle.entries.getOrElse(o.optInt("desktopWallpaper", 0)) { DesktopWallpaperStyle.STEAMOS_PRISM },
+                desktopShowWidgets = o.optBoolean("desktopShowWidgets", true),
                 forceLandscape = o.optBoolean("forceLandscape", true),
                 playBootSplash = o.optBoolean("playBootSplash", true),
                 playWakeSplash = o.optBoolean("playWakeSplash", true),
@@ -667,6 +716,8 @@ class AndroidHardwareBridge(private val context: Context) {
                 sleepShowBattery = o.optBoolean("sleepShowBattery", true),
                 sleepShowNetwork = o.optBoolean("sleepShowNetwork", true),
                 sleepBurnInShift = o.optBoolean("sleepBurnInShift", true),
+                lockPinEnabled = o.optBoolean("lockPinEnabled", false),
+                lockPinCode = o.optString("lockPinCode", "1234"),
                 use24HourClock = o.optBoolean("use24HourClock", false)
             )
         } catch (_: Exception) {
@@ -677,6 +728,7 @@ class AndroidHardwareBridge(private val context: Context) {
     fun saveSettings(s: FlipSettings) {
         val o = JSONObject().apply {
             put("userName", s.userName)
+            put("oledPureBlack", s.oledPureBlack)
             put("brightnessPercent", s.brightnessPercent)
             put("volumePercent", s.volumePercent)
             put("muted", s.muted)
@@ -686,6 +738,11 @@ class AndroidHardwareBridge(private val context: Context) {
             put("hapticsEnabled", s.hapticsEnabled)
             put("hapticStrength", s.hapticStrength)
             put("overlayLevel", s.overlayLevel.ordinal)
+            put("frameLimitFps", s.frameLimitFps)
+            put("scalingFilter", s.scalingFilter.ordinal)
+            put("allowTearing", s.allowTearing)
+            put("halfRateShading", s.halfRateShading)
+            put("advancedPerfView", s.advancedPerfView)
             put("powerMode", s.powerMode.ordinal)
             put("fanMode", s.fanMode.ordinal)
             put("manualFanEnabled", s.manualFanEnabled)
@@ -699,6 +756,8 @@ class AndroidHardwareBridge(private val context: Context) {
             put("controllerLayout", s.controllerLayout.ordinal)
             put("deadzonePercent", s.deadzonePercent)
             put("desktopCursorSpeed", s.desktopCursorSpeed.toDouble())
+            put("desktopWallpaper", s.desktopWallpaper.ordinal)
+            put("desktopShowWidgets", s.desktopShowWidgets)
             put("forceLandscape", s.forceLandscape)
             put("playBootSplash", s.playBootSplash)
             put("playWakeSplash", s.playWakeSplash)
@@ -710,6 +769,8 @@ class AndroidHardwareBridge(private val context: Context) {
             put("sleepShowBattery", s.sleepShowBattery)
             put("sleepShowNetwork", s.sleepShowNetwork)
             put("sleepBurnInShift", s.sleepBurnInShift)
+            put("lockPinEnabled", s.lockPinEnabled)
+            put("lockPinCode", s.lockPinCode)
             put("use24HourClock", s.use24HourClock)
         }
         prefs.edit().putString("settings_json", o.toString()).apply()
@@ -718,7 +779,7 @@ class AndroidHardwareBridge(private val context: Context) {
     fun loadDesktopNotes(): String =
         prefs.getString(
             "desktop_notes",
-            "# FlipOS v3 · Retroid Flip 2 Desktop\n- Left Stick moves cursor · Hold A to click/drag · Right Stick scrolls\n- LB/RB cycles windows · Start opens Kickoff · Select opens Quick Tray\n"
+            "# FlipOS v4 · SteamOS KDE Plasma Desktop\n- Left Stick moves cursor · Hold A to click/drag/resize\n- Right Stick scrolls · X opens Desktop Context Menu\n- LB/RB switches open windows · Start opens Kickoff\n"
         ) ?: ""
 
     fun saveDesktopNotes(text: String) {
@@ -753,6 +814,8 @@ class AndroidHardwareBridge(private val context: Context) {
                 put("powerMode", profile.powerMode.ordinal)
                 put("fanMode", profile.fanMode.ordinal)
                 put("fpsCap", profile.fpsCap)
+                put("scalingFilter", profile.scalingFilter.ordinal)
+                put("halfRateShading", profile.halfRateShading)
             })
         }
         root.put(pkg, item)
@@ -781,7 +844,9 @@ class AndroidHardwareBridge(private val context: Context) {
             useCustom = o.optBoolean("useCustom", false),
             powerMode = PowerMode.entries.getOrElse(o.optInt("powerMode", 1)) { PowerMode.STANDARD },
             fanMode = FanMode.entries.getOrElse(o.optInt("fanMode", 2)) { FanMode.SMART },
-            fpsCap = o.optInt("fpsCap", 60)
+            fpsCap = o.optInt("fpsCap", 60),
+            scalingFilter = ScalingFilter.entries.getOrElse(o.optInt("scalingFilter", 0)) { ScalingFilter.LINEAR },
+            halfRateShading = o.optBoolean("halfRateShading", false)
         )
     }
 
