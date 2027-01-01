@@ -1,17 +1,19 @@
-# FlipOS Native v2 (Rust Core + Kotlin Jetpack Compose)
+# FlipOS Native v3 (Rust Core + Kotlin Jetpack Compose)
 
-A full ground-up native Android rebuild of **FlipOS** crafted for the **Retroid Pocket Flip 2** and Snapdragon Android handhelds.
+A rich, hardware-accelerated native SteamOS 3 + KDE Plasma Desktop OS shell built specifically for the **Retroid Pocket Flip 2** and Snapdragon Android handhelds.
 
-## Architecture
-- **Rust Native Systems & DSP Core (`rust/flipos_core` -> `libflipos_core.so` via `cargo-ndk` + JNI)**
-  - Real-time Linux kernel telemetry: `/proc/stat` CPU %, per-cluster CPU MHz, Adreno KGSL GPU load & frequency, Snapdragon thermal zone SoC temperatures, `/proc/meminfo` RAM usage, and kernel uptime.
-  - Direct sysfs hardware probing & batched root (`su`) controls for Fan PWM, Joystick RGB LEDs, and per-cluster clamped CPU/GPU clocks.
-  - Procedural 16-bit PCM UI Sound Synthesizer (SteamOS Deck, OLED Minimal, and Retro Chime themes).
-  - High-speed native filesystem scanner with ROM extension detection (`Switch`, `GC/Wii`, `3DS`, `PSP`, `DS`, `GBA`, `SNES`, `Disc ROM`, `APK`) and Konsole shell execution (`flipfetch`).
-- **Kotlin + Jetpack Compose Native Shell (Zero WebView)**
-  - **SteamOS 3 Big Picture Gaming Mode**: Dynamic ambient OLED hero glow, wide Continue Playing card + portrait carousel, LB/RB tabbed Library with platform filters, Game Details with per-game performance profiles, Left `STEAM` Menu, Right `•••` Quick Access Menu, 4-level MangoHUD overlay, selectable OLED boot splashes, and full hardware gamepad + analog stick navigation.
-  - **SteamOS KDE Plasma Desktop Mode**: Draggable multi-window KDE Breeze window manager, Kickoff Start Menu, bottom Plasma taskbar + system tray, **Return to Gaming Mode** shortcut, and 7 built-in desktop apps (Dolphin File Manager, Konsole Terminal, System Monitor, App Center, Gamepad Diagnostic, System Settings, and Kate Notes).
-  - **Default Android Home Launcher (`CATEGORY_HOME`)** support.
-
-## Building the APK via GitHub Actions
-Push this folder to a GitHub repository (`main` or `master`), open the **Actions** tab, and download `FlipOS-Native-RetroidFlip2-APK` from Artifacts.
+## Highlights in v3
+- **Rust Native Systems & DSP Engine (`rust/flipos_core` via `cargo-ndk` + JNI)**
+  - Real-time `/proc/stat` CPU %, per-cluster CPU MHz, Adreno GPU load/clock, Snapdragon thermal zone SoC temp, `/proc/meminfo` RAM, sysfs hardware probing/control (fan PWM, stick RGB, per-cluster clamped CPU/GPU clocks), fast native filesystem scanning, shell execution (`flipfetch`), and procedural 44.1 kHz PCM SteamOS UI sound synthesis.
+- **SteamOS 3 Big Picture Gaming Mode (Jetpack Compose)**
+  - Custom animated vector **FlipOS & SteamOS logos** across top bar, drawers, boot screens, sleep mode, and desktop taskbar.
+  - Smooth `AnimatedContent` route transitions, pulsing OLED focus halos, ambient dynamic hero glow, and live CPU/Temp sparkline graphs.
+  - **Expanded Left `STEAM` Drawer** with full D-pad/joystick navigation, Gaming/System/Power sections, and live system status card.
+  - **Expanded 6-Tab Right Quick Access Menu (`•••`)**: Quick Controls, Performance (with live sparkline graph), Internet & Bluetooth (with live paired devices list), Battery & Power, Controller & Stick RGB, and System & Boot Studio.
+  - **5 Animated Boot-Up Screens + Custom Boot Studio**: Customize title, subtitle, accent color, animation style, wake-up animation, and pick your own custom PNG/JPG boot logo from Android storage.
+  - **Animated OLED Sleep Mode**: Gentle burn-in-protection drift, live clock/date, battery & charging ring, Wi-Fi/BT status, and optional wake animation.
+- **Full Joystick-Navigable SteamOS KDE Plasma Desktop Mode**
+  - **Left Stick Virtual Mouse Cursor** (hold **A** to click & drag windows/sliders, **Right Stick** to scroll, **LB/RB** to cycle windows, **Start** for Kickoff menu, **Select** for System Tray).
+  - **Installed Android Apps & Emulators right on the Desktop** with real app icons + pin/unpin support.
+  - **Real KDE Plasma System Tray Flyouts** on the taskbar for **Internet (Wi-Fi)**, **Bluetooth (paired devices)**, **Battery & Power**, and **Audio**.
+  - 7 draggable multi-window apps: Dolphin File Manager (with microSD + ROM tags), Konsole Terminal, System Monitor (live Rust graphs), Discover App Center, Gamepad Diagnostic, Kate Notes, and System Settings.

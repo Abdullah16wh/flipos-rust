@@ -12,8 +12,8 @@ android {
         applicationId = "com.flipos.nativeos"
         minSdk = 28
         targetSdk = 35
-        versionCode = 201
-        versionName = "2.1.0-native"
+        versionCode = 300
+        versionName = "3.0.0-native"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

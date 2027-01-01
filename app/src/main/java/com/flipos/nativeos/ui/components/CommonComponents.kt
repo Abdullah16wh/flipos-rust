@@ -1,6 +1,7 @@
 package com.flipos.nativeos.ui.components
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,8 +16,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
@@ -53,6 +60,19 @@ fun rememberLiveClock(use24Hour: Boolean): String {
 }
 
 @Composable
+fun rememberLiveDate(): String {
+    var date by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val fmt = SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+        while (true) {
+            date = fmt.format(Date())
+            delay(60_000)
+        }
+    }
+    return date
+}
+
+@Composable
 fun GameCardArtwork(
     app: GameApp,
     modifier: Modifier = Modifier,
@@ -62,7 +82,7 @@ fun GameCardArtwork(
         modifier = modifier.background(
             Brush.linearGradient(
                 listOf(
-                    app.accentColor.copy(alpha = 0.44f),
+                    app.accentColor.copy(alpha = 0.48f),
                     SteamColors.DeckSurface,
                     SteamColors.OledBlack
                 )
@@ -79,7 +99,7 @@ fun GameCardArtwork(
                     Modifier
                         .size(106.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
                 } else {
                     Modifier.fillMaxSize()
                 }
@@ -116,6 +136,7 @@ fun GameCardArtwork(
 fun TopStatusBar(
     state: FlipOsUiState,
     onNavigate: (MainRoute) -> Unit,
+    onOpenSteamMenu: () -> Unit,
     onOpenQuickAccess: (QuickAccessTab) -> Unit,
     onToggleSearch: () -> Unit,
     onSearchChange: (String) -> Unit
@@ -125,33 +146,40 @@ fun TopStatusBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .background(Color.Black.copy(alpha = 0.80f))
+            .height(54.dp)
+            .background(Color.Black.copy(alpha = 0.84f))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        // Left: Animated FlipOS Brand Emblem + Navigation Pills + Search
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            NavPill(
-                label = "Home",
-                active = state.route == MainRoute.HOME,
-                onClick = { onNavigate(MainRoute.HOME) }
-            )
-            NavPill(
-                label = "Library",
-                active = state.route == MainRoute.LIBRARY,
-                onClick = { onNavigate(MainRoute.LIBRARY) }
-            )
-            NavPill(
-                label = "Settings",
-                active = state.route == MainRoute.SETTINGS,
-                onClick = { onNavigate(MainRoute.SETTINGS) }
-            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SteamColors.DeckSurface)
+                    .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenSteamMenu)
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                FlipOsLogoMark(size = 24.dp, animated = true)
+                Text(
+                    text = "FlipOS",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.5.sp
+                )
+            }
 
-            Spacer(Modifier.width(4.dp))
+            NavPill(label = "Home", active = state.route == MainRoute.HOME) { onNavigate(MainRoute.HOME) }
+            NavPill(label = "Library", active = state.route == MainRoute.LIBRARY) { onNavigate(MainRoute.LIBRARY) }
+            NavPill(label = "Settings", active = state.route == MainRoute.SETTINGS) { onNavigate(MainRoute.SETTINGS) }
 
             if (state.searchOpen) {
                 OutlinedTextField(
@@ -168,9 +196,7 @@ fun TopStatusBar(
                             Icon(Icons.Rounded.Close, contentDescription = "Close search", tint = SteamColors.TextSecondary, modifier = Modifier.size(16.dp))
                         }
                     },
-                    modifier = Modifier
-                        .width(210.dp)
-                        .height(42.dp),
+                    modifier = Modifier.width(200.dp).height(42.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = SteamColors.SteamBlue,
@@ -189,9 +215,9 @@ fun TopStatusBar(
                             onToggleSearch()
                             if (state.route != MainRoute.LIBRARY) onNavigate(MainRoute.LIBRARY)
                         }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(Icons.Rounded.Search, contentDescription = "Search", tint = SteamColors.TextSecondary, modifier = Modifier.size(15.dp))
                     Text("Search", color = SteamColors.TextSecondary, fontSize = 12.sp)
@@ -199,22 +225,20 @@ fun TopStatusBar(
             }
         }
 
+        // Right: Clickable Status Chips (opens specific QAM tab!)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .clickable { onOpenQuickAccess(QuickAccessTab.QUICK) }
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (state.telemetry.socTempC > 0f) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .background(SteamColors.DeckSurface)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clickable { onOpenQuickAccess(QuickAccessTab.PERFORMANCE) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Icon(Icons.Rounded.Thermostat, contentDescription = null, tint = SteamColors.SteamBlue, modifier = Modifier.size(13.dp))
                     Text(
@@ -222,28 +246,42 @@ fun TopStatusBar(
                         color = SteamColors.TextPrimary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
 
-            Icon(
-                imageVector = if (state.network.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                contentDescription = "Wi-Fi",
-                tint = if (state.network.wifiConnected) SteamColors.TextPrimary else SteamColors.TextMuted,
-                modifier = Modifier.size(16.dp)
-            )
-
-            Icon(
-                imageVector = Icons.Rounded.Bluetooth,
-                contentDescription = "Bluetooth",
-                tint = if (state.network.bluetoothEnabled) SteamColors.SteamBlue else SteamColors.TextMuted,
-                modifier = Modifier.size(16.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SteamColors.DeckSurface)
+                    .clickable { onOpenQuickAccess(QuickAccessTab.NETWORK) }
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = if (state.network.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                    contentDescription = "Wi-Fi",
+                    tint = if (state.network.wifiConnected) SteamColors.TextPrimary else SteamColors.TextMuted,
+                    modifier = Modifier.size(15.dp)
+                )
+                Icon(
+                    imageVector = if (state.network.bluetoothDevices.any { it.connected }) Icons.Rounded.BluetoothConnected else Icons.Rounded.Bluetooth,
+                    contentDescription = "Bluetooth",
+                    tint = if (state.network.bluetoothEnabled) SteamColors.SteamBlue else SteamColors.TextMuted,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SteamColors.DeckSurface)
+                    .clickable { onOpenQuickAccess(QuickAccessTab.BATTERY) }
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
             ) {
                 Icon(
                     imageVector = if (state.battery.charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
@@ -253,14 +291,14 @@ fun TopStatusBar(
                         state.battery.level <= 20 -> SteamColors.DangerRed
                         else -> SteamColors.TextPrimary
                     },
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "${state.battery.level}%",
                     color = SteamColors.TextPrimary,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Bold
                 )
             }
 
@@ -268,21 +306,27 @@ fun TopStatusBar(
                 text = clock,
                 color = SteamColors.TextPrimary,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onOpenQuickAccess(QuickAccessTab.QUICK) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
             )
 
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .background(SteamColors.SteamBlueDeep),
+                    .background(Brush.linearGradient(listOf(SteamColors.SteamBlue, SteamColors.SteamBlueDeep)))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                    .clickable { onOpenQuickAccess(QuickAccessTab.SYSTEM) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = state.settings.userName.take(1).uppercase(Locale.US),
                     color = Color.White,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
         }
@@ -334,8 +378,8 @@ fun BottomActionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .background(Color(0xF0080A0F))
+            .height(46.dp)
+            .background(Color(0xF2080A0F))
             .border(0.5.dp, SteamColors.BorderSubtle)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -345,12 +389,19 @@ fun BottomActionBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SteamChipButton(
-                badge = "STEAM",
-                label = "Menu",
-                highlighted = state.systemMenuOpen,
-                onClick = onSteamMenu
-            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (state.systemMenuOpen) SteamColors.SteamBlue else SteamColors.DeckSurfaceAlt)
+                    .clickable(onClick = onSteamMenu)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FlipOsLogoMark(size = 16.dp, animated = false)
+                Text("STEAM", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Monospace)
+                Text("Menu", color = if (state.systemMenuOpen) Color.White else SteamColors.TextSecondary, fontSize = 11.sp)
+            }
             SteamChipButton(
                 badge = "PWR",
                 label = "Power",
@@ -391,10 +442,10 @@ private fun SteamChipButton(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(if (highlighted) SteamColors.SteamBlue else SteamColors.DeckSurfaceAlt)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -426,10 +477,10 @@ private fun ButtonHint(key: String, label: String, onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(20.dp)
+                .size(21.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.14f))
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(text = key, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -450,8 +501,8 @@ fun PerformanceOverlayHud(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xD806080D))
-            .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.38f), RoundedCornerShape(10.dp))
+            .background(Color(0xDA06080D))
+            .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -491,16 +542,46 @@ private fun HudMetric(label: String, value: String, valueColor: Color) {
     }
 }
 
+/**
+ * 5 Distinct Animated Custom Boot-Up Screens + User Custom Image / Title / Accent Support
+ */
 @Composable
-fun BootSplashOverlay(style: BootSplashStyle, onSkip: () -> Unit) {
-    val accent = Color(style.accentHex)
-    val infinite = rememberInfiniteTransition(label = "boot")
+fun BootSplashOverlay(
+    settings: FlipSettings,
+    customImage: ImageBitmap?,
+    wakeMode: Boolean,
+    onSkip: () -> Unit
+) {
+    val style = settings.bootSplashStyle
+    val accent = remember(settings.customBootAccentHex, style) {
+        if (settings.customBootAccentHex.startsWith("#")) {
+            try { Color(android.graphics.Color.parseColor(settings.customBootAccentHex)) }
+            catch (_: Exception) { Color(style.accentHex) }
+        } else {
+            Color(style.accentHex)
+        }
+    }
+    val title = settings.customBootTitle.ifBlank { "FlipOS" }
+    val subtitle = if (wakeMode) {
+        "WAKING RETROID FLIP 2 · RESUMING SESSION"
+    } else {
+        settings.customBootSubtitle.ifBlank { style.defaultSubtitle }
+    }
+
+    val infinite = rememberInfiniteTransition(label = "bootAnim")
+    val progress by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)),
+        label = "bootProgress"
+    )
     val pulse by infinite.animateFloat(
         initialValue = 0.88f,
-        targetValue = 1.10f,
-        animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse"
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bootPulse"
     )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -508,49 +589,198 @@ fun BootSplashOverlay(style: BootSplashStyle, onSkip: () -> Unit) {
             .clickable(onClick = onSkip),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size((94 * pulse).dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(accent.copy(alpha = 0.48f), Color.Transparent)
+        // Style-specific full-screen OLED Canvas backdrop animation
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+
+            when (style) {
+                BootSplashStyle.STEAMOS_PRISM -> {
+                    // Expanding Deck shockwaves
+                    for (i in 0..2) {
+                        val p = (progress + i * 0.33f) % 1f
+                        val radius = (minOf(w, h) * 0.14f) + p * (minOf(w, h) * 0.48f)
+                        drawCircle(
+                            color = accent.copy(alpha = (1f - p) * 0.42f),
+                            radius = radius,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 3.dp.toPx())
                         )
+                    }
+                }
+                BootSplashStyle.FLIP_CLAMSHELL -> {
+                    // Dual opposing OLED clamshell unfold arcs
+                    val spread = 35f + pulse * 95f
+                    drawArc(
+                        color = accent.copy(alpha = 0.5f),
+                        startAngle = 180f - spread / 2f,
+                        sweepAngle = spread,
+                        useCenter = false,
+                        topLeft = Offset(cx - 170.dp.toPx(), cy - 170.dp.toPx()),
+                        size = Size(340.dp.toPx(), 340.dp.toPx()),
+                        style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    .border(3.dp, accent, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SportsEsports,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(44.dp)
+                    drawArc(
+                        color = Color.White.copy(alpha = 0.38f),
+                        startAngle = -spread / 2f,
+                        sweepAngle = spread,
+                        useCenter = false,
+                        topLeft = Offset(cx - 170.dp.toPx(), cy - 170.dp.toPx()),
+                        size = Size(340.dp.toPx(), 340.dp.toPx()),
+                        style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+                BootSplashStyle.CRT_PHOSPHOR -> {
+                    // Retro CRT horizontal scanlines + sweeping radar bar
+                    var y = 0f
+                    while (y < h) {
+                        drawLine(
+                            color = accent.copy(alpha = 0.06f),
+                            start = Offset(0f, y),
+                            end = Offset(w, y),
+                            strokeWidth = 2f
+                        )
+                        y += 10f
+                    }
+                    val scanY = progress * h
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            listOf(Color.Transparent, accent.copy(alpha = 0.22f), Color.Transparent),
+                            startY = scanY - 40f,
+                            endY = scanY + 40f
+                        ),
+                        topLeft = Offset(0f, scanY - 40f),
+                        size = Size(w, 80f)
+                    )
+                }
+                BootSplashStyle.CYBER_ORBIT -> {
+                    // Dual counter-rotating neon arcs
+                    val r1 = 135.dp.toPx()
+                    val r2 = 168.dp.toPx()
+                    rotate(progress * 360f, Offset(cx, cy)) {
+                        drawArc(
+                            color = accent.copy(alpha = 0.72f),
+                            startAngle = 0f,
+                            sweepAngle = 120f,
+                            useCenter = false,
+                            topLeft = Offset(cx - r1, cy - r1),
+                            size = Size(r1 * 2, r1 * 2),
+                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    rotate(-progress * 360f, Offset(cx, cy)) {
+                        drawArc(
+                            color = Color(0xFF22D3EE).copy(alpha = 0.65f),
+                            startAngle = 140f,
+                            sweepAngle = 130f,
+                            useCenter = false,
+                            topLeft = Offset(cx - r2, cy - r2),
+                            size = Size(r2 * 2, r2 * 2),
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                }
+                BootSplashStyle.EMBER_HALO -> {
+                    // Warm OLED solar ember glow
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.35f * pulse), accent.copy(alpha = 0.08f), Color.Transparent),
+                            center = Offset(cx, cy),
+                            radius = 240.dp.toPx() * pulse
+                        ),
+                        radius = 240.dp.toPx() * pulse,
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (customImage != null) {
+                Image(
+                    bitmap = customImage,
+                    contentDescription = "Custom Boot Logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size((102 * pulse).dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(2.5.dp, accent, RoundedCornerShape(24.dp))
+                )
+            } else {
+                FlipOsLogoMark(
+                    size = (102 * pulse).dp,
+                    accent = accent,
+                    animated = true
                 )
             }
-            Spacer(Modifier.height(20.dp))
+
+            Spacer(Modifier.height(22.dp))
             Text(
-                text = "FlipOS",
+                text = title,
                 color = Color.White,
-                fontSize = 30.sp,
+                fontSize = 32.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 2.sp
+                letterSpacing = 2.2.sp
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = style.subtitle,
+                text = subtitle,
                 color = accent,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 1.6.sp
             )
+            Spacer(Modifier.height(18.dp))
+            // Sleek animated progress bar
+            Box(
+                modifier = Modifier
+                    .width(160.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.35f + 0.65f * ((pulse - 0.88f) / 0.24f).coerceIn(0f, 1f))
+                        .background(accent)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Tap or press any button to continue", color = SteamColors.TextMuted, fontSize = 10.sp)
         }
     }
 }
 
+/**
+ * Rich Animated OLED Sleep Mode (Burn-in Shift + Charging Ring + Clock/Date + Status)
+ */
 @Composable
-fun SleepScreenOverlay(use24Hour: Boolean, onWake: () -> Unit) {
-    val clock = rememberLiveClock(use24Hour)
+fun SleepScreenOverlay(
+    state: FlipOsUiState,
+    onWake: () -> Unit
+) {
+    val clock = rememberLiveClock(state.settings.use24HourClock)
+    val date = rememberLiveDate()
+    val infinite = rememberInfiniteTransition(label = "sleepShift")
+    val driftX by infinite.animateFloat(
+        initialValue = -14f,
+        targetValue = 14f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "driftX"
+    )
+    val driftY by infinite.animateFloat(
+        initialValue = -8f,
+        targetValue = 8f,
+        animationSpec = infiniteRepeatable(tween(11000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "driftY"
+    )
+
+    val shiftX = if (state.settings.sleepBurnInShift) driftX.dp else 0.dp
+    val shiftY = if (state.settings.sleepBurnInShift) driftY.dp else 0.dp
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -558,12 +788,90 @@ fun SleepScreenOverlay(use24Hour: Boolean, onWake: () -> Unit) {
             .clickable(onClick = onWake),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = SteamColors.SteamBlue.copy(alpha = 0.65f), modifier = Modifier.size(36.dp))
-            Spacer(Modifier.height(10.dp))
-            Text(text = clock, color = Color.White.copy(alpha = 0.72f), fontSize = 42.sp, fontWeight = FontWeight.Light)
-            Spacer(Modifier.height(8.dp))
-            Text(text = "Tap or press any button to wake", color = SteamColors.TextMuted, fontSize = 12.sp)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.offset(x = shiftX, y = shiftY)
+        ) {
+            FlipOsLogoMark(size = 44.dp, accent = SteamColors.SteamBlue.copy(alpha = 0.75f), animated = true)
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = clock,
+                color = Color.White.copy(alpha = 0.84f),
+                fontSize = 54.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = 1.sp
+            )
+            Text(
+                text = date,
+                color = SteamColors.SteamBlue.copy(alpha = 0.8f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+
+            Spacer(Modifier.height(22.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (state.settings.sleepShowBattery) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF0A0E16))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (state.battery.charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryStd,
+                            contentDescription = null,
+                            tint = if (state.battery.charging) SteamColors.SteamGreen else SteamColors.SteamBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "${state.battery.level}% · ${state.battery.statusLabel}",
+                            color = SteamColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                if (state.settings.sleepShowNetwork) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF0A0E16))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (state.network.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                            contentDescription = null,
+                            tint = if (state.network.wifiConnected) SteamColors.SteamBlue else SteamColors.TextMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (state.network.wifiConnected) state.network.ssid.ifBlank { "Wi-Fi Connected" } else "Offline",
+                            color = SteamColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(26.dp))
+            Text(
+                text = "OLED SLEEP MODE · PRESS ANY BUTTON OR TAP TO WAKE",
+                color = SteamColors.TextMuted,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.4.sp
+            )
         }
     }
 }
@@ -579,16 +887,16 @@ fun PowerMenuDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.78f))
+            .background(Color.Black.copy(alpha = 0.80f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .width(350.dp)
+                .width(360.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(SteamColors.DeckDrawer)
-                .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
                 .clickable(enabled = false) {}
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -597,13 +905,13 @@ fun PowerMenuDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, tint = SteamColors.SteamBlue)
+                FlipOsLogoMark(size = 26.dp, animated = true)
                 Text("Power Options", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
             HorizontalDivider(color = SteamColors.BorderSubtle)
-            PowerActionRow(Icons.Rounded.Bedtime, "Sleep (OLED Dim)", "Dim display to low power", onSleep)
-            PowerActionRow(Icons.Rounded.Computer, "Switch to Desktop", "Launch KDE Plasma-style Desktop Mode", onDesktopMode)
-            PowerActionRow(Icons.Rounded.RestartAlt, "Restart FlipOS UI", "Replay boot splash & refresh apps", onRestartUi)
+            PowerActionRow(Icons.Rounded.Bedtime, "Sleep Mode (OLED)", "Burn-in protected clock & dim screen", onSleep)
+            PowerActionRow(Icons.Rounded.Computer, "Switch to Desktop", "KDE Plasma Desktop with Joystick Cursor", onDesktopMode)
+            PowerActionRow(Icons.Rounded.RestartAlt, "Restart FlipOS UI", "Replay custom boot screen & refresh apps", onRestartUi)
             PowerActionRow(Icons.Rounded.Settings, "Android System Settings", "Open native Android OS settings", onAndroidSettings)
             Spacer(Modifier.height(4.dp))
             OutlinedButton(

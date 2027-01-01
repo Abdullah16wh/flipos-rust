@@ -36,6 +36,7 @@ fun GameDetailScreen(
     onBack: () -> Unit,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onTogglePinDesktop: () -> Unit,
     onUpdateProfile: (PerGameProfile) -> Unit,
     onOpenAndroidAppInfo: () -> Unit
 ) {
@@ -52,7 +53,7 @@ fun GameDetailScreen(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            game.accentColor.copy(alpha = 0.45f),
+                            game.accentColor.copy(alpha = 0.48f),
                             SteamColors.DeckBg,
                             SteamColors.OledBlack
                         )
@@ -103,14 +104,14 @@ fun GameDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(
                 onClick = onPlay,
                 colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamGreen),
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 32.dp, vertical = 14.dp)
+                contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
@@ -120,7 +121,7 @@ fun GameDetailScreen(
             OutlinedButton(
                 onClick = onToggleFavorite,
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 Icon(
                     imageVector = if (game.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
@@ -129,17 +130,32 @@ fun GameDetailScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(if (game.favorite) "Favorited" else "Favorite", color = Color.White, fontSize = 13.sp)
+                Text(if (game.favorite) "Favorited" else "Favorite", color = Color.White, fontSize = 12.sp)
+            }
+
+            OutlinedButton(
+                onClick = onTogglePinDesktop,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PushPin,
+                    contentDescription = null,
+                    tint = if (game.pinnedToDesktop) SteamColors.SteamBlue else Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(if (game.pinnedToDesktop) "On Desktop" else "Pin to Desktop", color = Color.White, fontSize = 12.sp)
             }
 
             OutlinedButton(
                 onClick = onOpenAndroidAppInfo,
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 Icon(Icons.Rounded.Info, contentDescription = null, tint = SteamColors.SteamBlue, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("App Info", color = Color.White, fontSize = 13.sp)
+                Spacer(Modifier.width(5.dp))
+                Text("App Info", color = Color.White, fontSize = 12.sp)
             }
 
             Spacer(Modifier.weight(1f))

@@ -24,17 +24,20 @@ enum class LibraryTab(val label: String) {
 }
 
 enum class QuickAccessTab(val label: String) {
-    QUICK("Quick Settings"),
+    QUICK("Quick Controls"),
     PERFORMANCE("Performance"),
+    NETWORK("Internet & Bluetooth"),
+    BATTERY("Battery & Power"),
     CONTROLLER("Controller & RGB"),
-    HARDWARE("System Probe")
+    SYSTEM("System & Boot")
 }
 
 enum class SettingsCategory(val label: String) {
-    GENERAL("General"),
-    DISPLAY("Display & Boot"),
+    GENERAL("General & Profile"),
+    BOOT_SLEEP("Boot Screens & Sleep"),
+    DISPLAY("Display & OLED"),
     AUDIO("Audio & Haptics"),
-    CONTROLLER("Controller"),
+    CONTROLLER("Controller & Cursor"),
     NETWORK("Internet & Bluetooth"),
     HARDWARE("Hardware & Root"),
     SYSTEM("System & Launcher")
@@ -85,10 +88,33 @@ enum class AudioTheme(val id: Int, val label: String) {
     RETRO_CHIME(2, "Retro Chime")
 }
 
-enum class BootSplashStyle(val label: String, val accentHex: Long, val subtitle: String) {
-    STEAMOS_BLUE("SteamOS Deck Blue", 0xFF1A9FFFL, "RETROID POCKET FLIP 2 · GAMING MODE"),
-    OLED_EMERALD("CRT Arcade Phosphor", 0xFF34D399L, "RUST NATIVE ENGINE · 60HZ OLED"),
-    EMBER_HALO("OLED Ember Halo", 0xFFF59E0BL, "CLAMSHELL WAKE · FLIPOS NATIVE")
+enum class BootSplashStyle(
+    val label: String,
+    val accentHex: Long,
+    val defaultSubtitle: String,
+    val description: String
+) {
+    STEAMOS_PRISM("SteamOS Deck Prism", 0xFF1A9FFFL, "RETROID POCKET FLIP 2 · GAMING MODE", "Concentric Deck shockwaves & prism ring"),
+    FLIP_CLAMSHELL("FlipOS Clamshell", 0xFF38BDF8L, "FLIPOS NATIVE v3 · RUST ENGINE", "Dual hinged OLED arcs unfolding"),
+    CRT_PHOSPHOR("CRT Arcade Phosphor", 0xFF34D399L, "ARCADE PHOSPHOR · 60HZ OLED", "Retro emerald scanlines & radar sweep"),
+    CYBER_ORBIT("Cyberpunk Orbit", 0xFFC084FCL, "SNAPDRAGON NATIVE · HIGH PERF", "Dual neon magenta/cyan energy orbits"),
+    EMBER_HALO("OLED Ember Halo", 0xFFF59E0BL, "CLAMSHELL WAKE · FLIPOS", "Warm solar ember corona bloom")
+}
+
+enum class StickRgbEffect(val label: String) {
+    STATIC("Static"),
+    BREATHING("Breathing"),
+    RAINBOW("Rainbow"),
+    PULSE("Pulse"),
+    OFF("Off")
+}
+
+enum class DesktopTrayPopup {
+    NONE,
+    WIFI,
+    BLUETOOTH,
+    BATTERY,
+    AUDIO
 }
 
 enum class NavCommand {
@@ -125,6 +151,7 @@ data class GameApp(
     val accentColor: Color,
     val isSystem: Boolean = false,
     val favorite: Boolean = false,
+    val pinnedToDesktop: Boolean = false,
     val playtimeMinutes: Int = 0,
     val lastPlayedEpochMs: Long = 0L,
     val profile: PerGameProfile = PerGameProfile(),
@@ -171,7 +198,15 @@ data class BatteryInfo(
     val level: Int = 100,
     val charging: Boolean = false,
     val tempC: Float = 0f,
-    val voltageMv: Int = 0
+    val voltageMv: Int = 0,
+    val statusLabel: String = "Discharging"
+)
+
+data class BluetoothDeviceInfo(
+    val name: String,
+    val address: String,
+    val kind: String,
+    val connected: Boolean
 )
 
 data class NetworkInfo(
@@ -183,8 +218,10 @@ data class NetworkInfo(
     val signalBars: Int = 0,
     val linkSpeedMbps: Int = 0,
     val band: String = "",
+    val hasLocationPermission: Boolean = false,
     val bluetoothEnabled: Boolean = false,
-    val bluetoothDeviceCount: Int = 0
+    val hasBluetoothPermission: Boolean = false,
+    val bluetoothDevices: List<BluetoothDeviceInfo> = emptyList()
 )
 
 data class FlipSettings(
@@ -205,13 +242,23 @@ data class FlipSettings(
     val cpuClockPresetMhz: Int = 2841,
     val gpuClockPresetMhz: Int = 0,
     val stickLedOff: Boolean = false,
+    val stickRgbEffect: StickRgbEffect = StickRgbEffect.STATIC,
     val stickLedHex: String = "#1A9FFF",
     val stickLedBrightness: Int = 80,
     val controllerLayout: ControllerLayout = ControllerLayout.XBOX,
-    val deadzonePercent: Int = 16,
+    val deadzonePercent: Int = 15,
+    val desktopCursorSpeed: Float = 1.0f,
     val forceLandscape: Boolean = true,
     val playBootSplash: Boolean = true,
-    val bootSplashStyle: BootSplashStyle = BootSplashStyle.STEAMOS_BLUE,
+    val playWakeSplash: Boolean = true,
+    val bootSplashStyle: BootSplashStyle = BootSplashStyle.STEAMOS_PRISM,
+    val customBootTitle: String = "FlipOS",
+    val customBootSubtitle: String = "",
+    val customBootAccentHex: String = "",
+    val bootDurationMs: Int = 1800,
+    val sleepShowBattery: Boolean = true,
+    val sleepShowNetwork: Boolean = true,
+    val sleepBurnInShift: Boolean = true,
     val use24HourClock: Boolean = false
 )
 
@@ -257,4 +304,11 @@ data class DesktopWindowState(
 data class TerminalEntry(
     val command: String,
     val output: String
+)
+
+data class DesktopCursorState(
+    val xPx: Float = 420f,
+    val yPx: Float = 240f,
+    val visible: Boolean = false,
+    val pressing: Boolean = false
 )

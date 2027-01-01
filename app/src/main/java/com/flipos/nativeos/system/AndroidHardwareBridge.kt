@@ -12,6 +12,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
@@ -35,19 +36,23 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.flipos.nativeos.model.*
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.Inet4Address
 import java.util.Locale
 
 class AndroidHardwareBridge(private val context: Context) {
 
-    private val prefs = context.getSharedPreferences("flipos_native_v2_prefs", Context.MODE_PRIVATE)
-    private val iconCache = LruCache<String, ImageBitmap>(140)
+    private val prefs = context.getSharedPreferences("flipos_native_v3_prefs", Context.MODE_PRIVATE)
+    private val iconCache = LruCache<String, ImageBitmap>(160)
     private var cachedRetroidPkg: String? = null
     private var retroidScanned = false
+    private val customBootFile: File
+        get() = File(context.filesDir, "custom_boot_logo.png")
 
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -87,6 +92,7 @@ class AndroidHardwareBridge(private val context: Context) {
         }
 
         val favorites = getFavoritePackages()
+        val pinned = getDesktopPinnedPackages()
         val metaMap = loadAppMetadataMap()
         val seen = HashSet<String>()
         val results = ArrayList<GameApp>(resolved.size)
@@ -178,6 +184,7 @@ class AndroidHardwareBridge(private val context: Context) {
                     accentColor = accentColor,
                     isSystem = isSystem && !isUpdatedSystem,
                     favorite = favorites.contains(pkg),
+                    pinnedToDesktop = pinned.contains(pkg),
                     playtimeMinutes = storedMeta?.optInt("playtime", 0) ?: 0,
                     lastPlayedEpochMs = maxOf(storedMeta?.optLong("lastPlayed", 0L) ?: 0L, lastUpdate),
                     profile = parseProfile(storedMeta?.optJSONObject("profile")),
@@ -191,6 +198,65 @@ class AndroidHardwareBridge(private val context: Context) {
                 .thenByDescending { it.category == AppCategory.GAME || it.category == AppCategory.EMULATOR }
                 .thenByDescending { it.lastPlayedEpochMs }
         )
+    }
+
+    fun requestNetworkAndBluetoothPermissions(activity: Activity?) {
+        val act = activity ?: return
+        val needed = ArrayList<String>()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        if (needed.isNotEmpty()) {
+            ActivityCompat.requestPermissions(act, needed.toTypedArray(), 9415)
+        }
+    }
+
+    fun saveCustomBootImage(uri: Uri): ImageBitmap? {
+        return try {
+            val stream = context.contentResolver.openInputStream(uri) ?: return null
+            val raw = stream.use { BitmapFactory.decodeStream(it) } ?: return null
+            val maxDim = 512
+            val scale = minOf(1f, maxDim.toFloat() / maxOf(raw.width, raw.height).coerceAtLeast(1))
+            val scaled = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    raw,
+                    (raw.width * scale).toInt().coerceAtLeast(64),
+                    (raw.height * scale).toInt().coerceAtLeast(64),
+                    true
+                )
+            } else {
+                raw
+            }
+            FileOutputStream(customBootFile).use { out ->
+                scaled.compress(Bitmap.CompressFormat.PNG, 92, out)
+            }
+            scaled.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun loadCustomBootImage(): ImageBitmap? {
+        return try {
+            if (!customBootFile.exists()) return null
+            BitmapFactory.decodeFile(customBootFile.absolutePath)?.asImageBitmap()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun clearCustomBootImage() {
+        try {
+            if (customBootFile.exists()) customBootFile.delete()
+        } catch (_: Exception) {}
     }
 
     fun detectExternalSdPath(): String? {
@@ -297,7 +363,7 @@ class AndroidHardwareBridge(private val context: Context) {
         act.runOnUiThread {
             try {
                 val lp = act.window.attributes
-                lp.screenBrightness = (percent.coerceIn(5, 100) / 100f).coerceIn(0.03f, 1.0f)
+                lp.screenBrightness = (percent.coerceIn(2, 100) / 100f).coerceIn(0.015f, 1.0f)
                 act.window.attributes = lp
             } catch (_: Exception) {}
         }
@@ -325,12 +391,19 @@ class AndroidHardwareBridge(private val context: Context) {
             val status = bat.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             val tempTenths = bat.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
             val voltageMv = bat.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            val statusLabel = when (status) {
+                BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+                BatteryManager.BATTERY_STATUS_FULL -> "Full"
+                else -> "On Battery"
+            }
             BatteryInfo(
                 level = ((level * 100f) / scale).toInt().coerceIn(0, 100),
-                charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    status == BatteryManager.BATTERY_STATUS_FULL,
+                charging = charging,
                 tempC = tempTenths / 10f,
-                voltageMv = voltageMv
+                voltageMv = voltageMv,
+                statusLabel = statusLabel
             )
         } catch (_: Exception) {
             BatteryInfo()
@@ -347,8 +420,13 @@ class AndroidHardwareBridge(private val context: Context) {
         var signalBars = 0
         var linkSpeed = 0
         var band = ""
+        val hasLocPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
         var btEnabled = false
-        var btCount = 0
+        val hasBtPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+        val btDevices = ArrayList<BluetoothDeviceInfo>()
 
         try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -396,11 +474,32 @@ class AndroidHardwareBridge(private val context: Context) {
             val adapter = BluetoothAdapter.getDefaultAdapter()
             if (adapter != null) {
                 btEnabled = adapter.isEnabled
-                val permOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
-                    PackageManager.PERMISSION_GRANTED
-                if (btEnabled && permOk) {
-                    btCount = adapter.bondedDevices?.size ?: 0
+                if (btEnabled && hasBtPerm) {
+                    val bonded = adapter.bondedDevices ?: emptySet()
+                    for (dev in bonded) {
+                        val name = dev.name?.takeIf { it.isNotBlank() } ?: dev.address
+                        val major = dev.bluetoothClass?.majorDeviceClass ?: 0
+                        val kind = when (major) {
+                            0x0400 -> "Audio"
+                            0x0500 -> "Controller"
+                            else -> "Accessory"
+                        }
+                        val connected = try {
+                            val m = dev.javaClass.getMethod("isConnected")
+                            (m.invoke(dev) as? Boolean) ?: false
+                        } catch (_: Exception) {
+                            false
+                        }
+                        btDevices.add(
+                            BluetoothDeviceInfo(
+                                name = name,
+                                address = dev.address,
+                                kind = kind,
+                                connected = connected
+                            )
+                        )
+                    }
+                    btDevices.sortByDescending { it.connected }
                 }
             }
         } catch (_: Exception) {}
@@ -414,8 +513,10 @@ class AndroidHardwareBridge(private val context: Context) {
             signalBars = signalBars,
             linkSpeedMbps = linkSpeed,
             band = band,
+            hasLocationPermission = hasLocPerm,
             bluetoothEnabled = btEnabled,
-            bluetoothDeviceCount = btCount
+            hasBluetoothPermission = hasBtPerm,
+            bluetoothDevices = btDevices
         )
     }
 
@@ -526,7 +627,7 @@ class AndroidHardwareBridge(private val context: Context) {
         return null
     }
 
-    // Persistence helpers
+    // Persistence
     fun loadSettings(): FlipSettings {
         val raw = prefs.getString("settings_json", null) ?: return FlipSettings()
         return try {
@@ -549,13 +650,23 @@ class AndroidHardwareBridge(private val context: Context) {
                 cpuClockPresetMhz = o.optInt("cpuClockPresetMhz", 2841),
                 gpuClockPresetMhz = o.optInt("gpuClockPresetMhz", 0),
                 stickLedOff = o.optBoolean("stickLedOff", false),
+                stickRgbEffect = StickRgbEffect.entries.getOrElse(o.optInt("stickRgbEffect", 0)) { StickRgbEffect.STATIC },
                 stickLedHex = o.optString("stickLedHex", "#1A9FFF"),
                 stickLedBrightness = o.optInt("stickLedBrightness", 80),
                 controllerLayout = ControllerLayout.entries.getOrElse(o.optInt("controllerLayout", 0)) { ControllerLayout.XBOX },
-                deadzonePercent = o.optInt("deadzonePercent", 16),
+                deadzonePercent = o.optInt("deadzonePercent", 15),
+                desktopCursorSpeed = o.optDouble("desktopCursorSpeed", 1.0).toFloat().coerceIn(0.4f, 2.2f),
                 forceLandscape = o.optBoolean("forceLandscape", true),
                 playBootSplash = o.optBoolean("playBootSplash", true),
-                bootSplashStyle = BootSplashStyle.entries.getOrElse(o.optInt("bootSplashStyle", 0)) { BootSplashStyle.STEAMOS_BLUE },
+                playWakeSplash = o.optBoolean("playWakeSplash", true),
+                bootSplashStyle = BootSplashStyle.entries.getOrElse(o.optInt("bootSplashStyle", 0)) { BootSplashStyle.STEAMOS_PRISM },
+                customBootTitle = o.optString("customBootTitle", "FlipOS"),
+                customBootSubtitle = o.optString("customBootSubtitle", ""),
+                customBootAccentHex = o.optString("customBootAccentHex", ""),
+                bootDurationMs = o.optInt("bootDurationMs", 1800).coerceIn(900, 4000),
+                sleepShowBattery = o.optBoolean("sleepShowBattery", true),
+                sleepShowNetwork = o.optBoolean("sleepShowNetwork", true),
+                sleepBurnInShift = o.optBoolean("sleepBurnInShift", true),
                 use24HourClock = o.optBoolean("use24HourClock", false)
             )
         } catch (_: Exception) {
@@ -582,13 +693,23 @@ class AndroidHardwareBridge(private val context: Context) {
             put("cpuClockPresetMhz", s.cpuClockPresetMhz)
             put("gpuClockPresetMhz", s.gpuClockPresetMhz)
             put("stickLedOff", s.stickLedOff)
+            put("stickRgbEffect", s.stickRgbEffect.ordinal)
             put("stickLedHex", s.stickLedHex)
             put("stickLedBrightness", s.stickLedBrightness)
             put("controllerLayout", s.controllerLayout.ordinal)
             put("deadzonePercent", s.deadzonePercent)
+            put("desktopCursorSpeed", s.desktopCursorSpeed.toDouble())
             put("forceLandscape", s.forceLandscape)
             put("playBootSplash", s.playBootSplash)
+            put("playWakeSplash", s.playWakeSplash)
             put("bootSplashStyle", s.bootSplashStyle.ordinal)
+            put("customBootTitle", s.customBootTitle)
+            put("customBootSubtitle", s.customBootSubtitle)
+            put("customBootAccentHex", s.customBootAccentHex)
+            put("bootDurationMs", s.bootDurationMs)
+            put("sleepShowBattery", s.sleepShowBattery)
+            put("sleepShowNetwork", s.sleepShowNetwork)
+            put("sleepBurnInShift", s.sleepBurnInShift)
             put("use24HourClock", s.use24HourClock)
         }
         prefs.edit().putString("settings_json", o.toString()).apply()
@@ -597,7 +718,7 @@ class AndroidHardwareBridge(private val context: Context) {
     fun loadDesktopNotes(): String =
         prefs.getString(
             "desktop_notes",
-            "# FlipOS Retroid Flip 2 Scratchpad\n- ROMs folder: /storage/emulated/0/ROMs\n- Use Select for Quick Access (•••) and Start for STEAM menu\n"
+            "# FlipOS v3 · Retroid Flip 2 Desktop\n- Left Stick moves cursor · Hold A to click/drag · Right Stick scrolls\n- LB/RB cycles windows · Start opens Kickoff · Select opens Quick Tray\n"
         ) ?: ""
 
     fun saveDesktopNotes(text: String) {
@@ -609,6 +730,13 @@ class AndroidHardwareBridge(private val context: Context) {
 
     fun saveFavoritePackages(pkgs: Set<String>) {
         prefs.edit().putStringSet("favorite_pkgs", pkgs).apply()
+    }
+
+    fun getDesktopPinnedPackages(): Set<String> =
+        prefs.getStringSet("desktop_pinned_pkgs", emptySet())?.toSet() ?: emptySet()
+
+    fun saveDesktopPinnedPackages(pkgs: Set<String>) {
+        prefs.edit().putStringSet("desktop_pinned_pkgs", pkgs).apply()
     }
 
     fun saveAppMeta(pkg: String, playtime: Int, lastPlayed: Long, profile: PerGameProfile) {

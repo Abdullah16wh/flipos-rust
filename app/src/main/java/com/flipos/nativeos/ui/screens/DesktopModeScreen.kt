@@ -1,6 +1,13 @@
 package com.flipos.nativeos.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,8 +33,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,10 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.flipos.nativeos.model.*
 import com.flipos.nativeos.state.FlipOsUiState
-import com.flipos.nativeos.ui.components.GameCardArtwork
-import com.flipos.nativeos.ui.components.QamSlider
-import com.flipos.nativeos.ui.components.QamToggle
-import com.flipos.nativeos.ui.components.rememberLiveClock
+import com.flipos.nativeos.ui.components.*
 import com.flipos.nativeos.ui.theme.SteamColors
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -51,6 +58,7 @@ import kotlin.math.roundToInt
 fun DesktopModeScreen(
     state: FlipOsUiState,
     onReturnToGamingMode: () -> Unit,
+    onSleep: () -> Unit,
     onOpenWindow: (DesktopAppId) -> Unit,
     onCloseWindow: (DesktopAppId) -> Unit,
     onMinimizeWindow: (DesktopAppId) -> Unit,
@@ -58,11 +66,15 @@ fun DesktopModeScreen(
     onFocusWindow: (DesktopAppId) -> Unit,
     onDragWindow: (DesktopAppId, Float, Float) -> Unit,
     onToggleKickoff: (Boolean?) -> Unit,
+    onToggleTrayPopup: (DesktopTrayPopup) -> Unit,
     onNavigateDir: (String) -> Unit,
     onRunTerminal: (String) -> Unit,
     onUpdateNotes: (String) -> Unit,
     onLaunchApp: (GameApp) -> Unit,
+    onTogglePinApp: (String) -> Unit,
     onUpdateSettings: ((FlipSettings) -> FlipSettings) -> Unit,
+    onRequestPermissions: () -> Unit,
+    onRefreshNetwork: () -> Unit,
     onOpenPanel: (String) -> Unit,
     onOpenRetroid: (String) -> Unit,
     onOpenStoragePermission: () -> Unit,
@@ -71,77 +83,133 @@ fun DesktopModeScreen(
     val clock = rememberLiveClock(state.settings.use24HourClock)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. SteamOS KDE Plasma OLED Geometric Wallpaper
-        KdePlasmaWallpaper(
+        // 1. Animated SteamOS KDE Plasma OLED Wallpaper
+        KdePlasmaAnimatedWallpaper(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(enabled = state.kickoffMenuOpen) { onToggleKickoff(false) }
+                .clickable(enabled = state.kickoffMenuOpen || state.desktopTrayPopup != DesktopTrayPopup.NONE) {
+                    onToggleKickoff(false)
+                    onToggleTrayPopup(DesktopTrayPopup.NONE)
+                }
         )
 
-        // 2. Desktop Shortcut Icons Grid (left side, just like SteamOS Desktop)
-        Column(
+        // 2. Desktop Shortcut Columns: Core OS Tools + Real Installed Android Apps
+        Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 14.dp, top = 14.dp, bottom = 56.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 14.dp, top = 14.dp, bottom = 56.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.SportsEsports,
-                label = "Return to\nGaming Mode",
-                tint = SteamColors.SteamBlue,
-                highlight = true,
-                onClick = onReturnToGamingMode
-            )
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.Folder,
-                label = "Dolphin\nFiles",
-                tint = Color(0xFF3DAEE9),
-                onClick = { onOpenWindow(DesktopAppId.DOLPHIN) }
-            )
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.Terminal,
-                label = "Konsole\nTerminal",
-                tint = Color(0xFF59BF40),
-                onClick = { onOpenWindow(DesktopAppId.KONSOLE) }
-            )
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.Memory,
-                label = "System\nMonitor",
-                tint = Color(0xFFA855F7),
-                onClick = { onOpenWindow(DesktopAppId.SYSTEM_MONITOR) }
-            )
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.Apps,
-                label = "Discover\nApps",
-                tint = Color(0xFFF5A623),
-                onClick = { onOpenWindow(DesktopAppId.APP_LAUNCHER) }
-            )
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.Gamepad,
-                label = "Gamepad\nTester",
-                tint = Color(0xFF22D3EE),
-                onClick = { onOpenWindow(DesktopAppId.GAMEPAD_TESTER) }
-            )
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.EditNote,
-                label = "Kate\nNotes",
-                tint = Color(0xFF60A5FA),
-                onClick = { onOpenWindow(DesktopAppId.KATE_NOTES) }
-            )
-            DesktopShortcutIcon(
-                icon = Icons.Rounded.Settings,
-                label = "System\nSettings",
-                tint = SteamColors.TextPrimary,
-                onClick = { onOpenWindow(DesktopAppId.SYSTEM_SETTINGS) }
-            )
+            // Column 1: Core Desktop Shortcuts
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.SportsEsports,
+                    label = "Return to\nGaming Mode",
+                    tint = SteamColors.SteamBlue,
+                    highlight = true,
+                    onClick = onReturnToGamingMode
+                )
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.Folder,
+                    label = "Dolphin\nFiles",
+                    tint = Color(0xFF3DAEE9),
+                    onClick = { onOpenWindow(DesktopAppId.DOLPHIN) }
+                )
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.Terminal,
+                    label = "Konsole\nTerminal",
+                    tint = Color(0xFF59BF40),
+                    onClick = { onOpenWindow(DesktopAppId.KONSOLE) }
+                )
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.Memory,
+                    label = "System\nMonitor",
+                    tint = Color(0xFFA855F7),
+                    onClick = { onOpenWindow(DesktopAppId.SYSTEM_MONITOR) }
+                )
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.Apps,
+                    label = "Discover\nAll Apps",
+                    tint = Color(0xFFF5A623),
+                    onClick = { onOpenWindow(DesktopAppId.APP_LAUNCHER) }
+                )
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.Gamepad,
+                    label = "Gamepad\nTester",
+                    tint = Color(0xFF22D3EE),
+                    onClick = { onOpenWindow(DesktopAppId.GAMEPAD_TESTER) }
+                )
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.EditNote,
+                    label = "Kate\nNotes",
+                    tint = Color(0xFF60A5FA),
+                    onClick = { onOpenWindow(DesktopAppId.KATE_NOTES) }
+                )
+                DesktopShortcutIcon(
+                    icon = Icons.Rounded.Settings,
+                    label = "System\nSettings",
+                    tint = SteamColors.TextPrimary,
+                    onClick = { onOpenWindow(DesktopAppId.SYSTEM_SETTINGS) }
+                )
+            }
+
+            // Column 2 & 3: Real Installed Android Games, Emulators & Apps right on the Desktop!
+            val desktopApps = state.desktopShortcutApps
+            if (desktopApps.isNotEmpty()) {
+                val colA = desktopApps.take(5)
+                val colB = desktopApps.drop(5).take(5)
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    colA.forEach { app ->
+                        DesktopAndroidAppIcon(app = app, onClick = { onLaunchApp(app) })
+                    }
+                }
+                if (colB.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        colB.forEach { app ->
+                            DesktopAndroidAppIcon(app = app, onClick = { onLaunchApp(app) })
+                        }
+                    }
+                }
+            }
+        }
+
+        // Subtle Top-Right Desktop Joystick Controls Hint Pill (when no maximized window)
+        if (state.desktopWindows.none { it.maximized && !it.minimized }) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 14.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xB80A0E16))
+                    .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Rounded.Mouse, contentDescription = null, tint = SteamColors.SteamBlue, modifier = Modifier.size(14.dp))
+                Text(
+                    text = "L-Stick: Cursor · Hold A: Click/Drag · R-Stick: Scroll · LB/RB: Windows",
+                    color = SteamColors.TextSecondary,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
         }
 
         // 3. Multi-Window KDE Breeze Floating Window Layer
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 44.dp)
+                .padding(bottom = 46.dp)
         ) {
             val visibleWindows = state.desktopWindows
                 .filterNot { it.minimized }
@@ -171,12 +239,14 @@ fun DesktopModeScreen(
                         )
                         DesktopAppId.SYSTEM_MONITOR -> SystemMonitorContent(
                             telemetry = state.telemetry,
+                            cpuHistory = state.cpuHistory,
                             battery = state.battery,
                             probe = state.hardwareProbe
                         )
                         DesktopAppId.APP_LAUNCHER -> DesktopAppLauncherContent(
                             games = state.games,
-                            onLaunch = onLaunchApp
+                            onLaunch = onLaunchApp,
+                            onTogglePin = onTogglePinApp
                         )
                         DesktopAppId.GAMEPAD_TESTER -> GamepadDiagnosticContent(
                             gamepad = state.gamepad,
@@ -198,25 +268,53 @@ fun DesktopModeScreen(
         }
 
         // 4. KDE Plasma Kickoff Start Menu Popup
-        if (state.kickoffMenuOpen) {
+        AnimatedVisibility(
+            visible = state.kickoffMenuOpen,
+            enter = fadeIn() + slideInVertically { it / 6 },
+            exit = fadeOut() + slideOutVertically { it / 6 },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 8.dp, bottom = 52.dp)
+                .zIndex(900f)
+        ) {
             KickoffStartMenu(
                 state = state,
                 onOpenWindow = onOpenWindow,
                 onLaunchApp = onLaunchApp,
-                onReturnToGamingMode = onReturnToGamingMode,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 8.dp, bottom = 50.dp)
-                    .zIndex(900f)
+                onSleep = onSleep,
+                onReturnToGamingMode = onReturnToGamingMode
             )
         }
 
-        // 5. KDE Plasma Bottom Taskbar Panel
+        // 5. KDE Plasma System Tray Popups (Wi-Fi, Bluetooth, Battery, Audio)
+        AnimatedVisibility(
+            visible = state.desktopTrayPopup != DesktopTrayPopup.NONE,
+            enter = fadeIn() + slideInVertically { it / 6 },
+            exit = fadeOut() + slideOutVertically { it / 6 },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 10.dp, bottom = 52.dp)
+                .zIndex(920f)
+        ) {
+            DesktopTrayFlyout(
+                popup = state.desktopTrayPopup,
+                state = state,
+                onClose = { onToggleTrayPopup(DesktopTrayPopup.NONE) },
+                onUpdateSettings = onUpdateSettings,
+                onRequestPermissions = onRequestPermissions,
+                onRefreshNetwork = onRefreshNetwork,
+                onOpenPanel = onOpenPanel,
+                onSleep = onSleep,
+                onReturnToGamingMode = onReturnToGamingMode
+            )
+        }
+
+        // 6. KDE Plasma Bottom Taskbar Panel
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(46.dp)
                 .background(SteamColors.KdePanel)
                 .border(0.5.dp, SteamColors.BorderSubtle)
                 .padding(horizontal = 8.dp)
@@ -231,15 +329,15 @@ fun DesktopModeScreen(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .background(if (state.kickoffMenuOpen) SteamColors.SteamBlue else SteamColors.DeckSurfaceAlt)
                         .clickable { onToggleKickoff(null) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Rounded.SportsEsports, contentDescription = "Menu", tint = Color.White, modifier = Modifier.size(17.dp))
-                    Text("FlipOS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    DesktopPlasmaLogo(size = 17.dp)
+                    Text("FlipOS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                 }
 
                 IconButton(onClick = { onOpenWindow(DesktopAppId.DOLPHIN) }, modifier = Modifier.size(32.dp)) {
@@ -248,8 +346,8 @@ fun DesktopModeScreen(
                 IconButton(onClick = { onOpenWindow(DesktopAppId.KONSOLE) }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Rounded.Terminal, contentDescription = "Konsole", tint = SteamColors.SteamGreen, modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = { onOpenWindow(DesktopAppId.SYSTEM_MONITOR) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Memory, contentDescription = "Monitor", tint = Color(0xFFA855F7), modifier = Modifier.size(18.dp))
+                IconButton(onClick = { onOpenWindow(DesktopAppId.APP_LAUNCHER) }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Apps, contentDescription = "Discover", tint = Color(0xFFF5A623), modifier = Modifier.size(18.dp))
                 }
 
                 state.desktopWindows.forEach { win ->
@@ -257,10 +355,10 @@ fun DesktopModeScreen(
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (active) SteamColors.SteamBlue.copy(alpha = 0.24f) else SteamColors.DeckSurface)
+                            .background(if (active) SteamColors.SteamBlue.copy(alpha = 0.26f) else SteamColors.DeckSurface)
                             .border(
                                 width = if (active) 1.dp else 0.dp,
-                                color = if (active) SteamColors.SteamBlue.copy(alpha = 0.7f) else Color.Transparent,
+                                color = if (active) SteamColors.SteamBlue.copy(alpha = 0.75f) else Color.Transparent,
                                 shape = RoundedCornerShape(6.dp)
                             )
                             .clickable {
@@ -279,70 +377,341 @@ fun DesktopModeScreen(
                 }
             }
 
+            // Right KDE System Tray (Clickable Audio, Wi-Fi, Bluetooth, Battery, Gaming Mode)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(SteamColors.SteamBlueDeep)
                         .clickable(onClick = onReturnToGamingMode)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("Gaming Mode", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    FlipOsLogoMark(size = 15.dp, animated = false)
+                    Text("Gaming", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
-                if (state.telemetry.socTempC > 0f) {
+                TrayIconButton(
+                    icon = if (state.settings.muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                    active = state.desktopTrayPopup == DesktopTrayPopup.AUDIO,
+                    tint = Color.White
+                ) { onToggleTrayPopup(DesktopTrayPopup.AUDIO) }
+
+                TrayIconButton(
+                    icon = if (state.network.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                    active = state.desktopTrayPopup == DesktopTrayPopup.WIFI,
+                    tint = if (state.network.wifiConnected) Color.White else SteamColors.TextMuted
+                ) { onToggleTrayPopup(DesktopTrayPopup.WIFI) }
+
+                TrayIconButton(
+                    icon = if (state.network.bluetoothDevices.any { it.connected }) Icons.Rounded.BluetoothConnected else Icons.Rounded.Bluetooth,
+                    active = state.desktopTrayPopup == DesktopTrayPopup.BLUETOOTH,
+                    tint = if (state.network.bluetoothEnabled) SteamColors.SteamBlue else SteamColors.TextMuted
+                ) { onToggleTrayPopup(DesktopTrayPopup.BLUETOOTH) }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (state.desktopTrayPopup == DesktopTrayPopup.BATTERY) SteamColors.SteamBlue.copy(alpha = 0.28f) else Color.Transparent)
+                        .clickable { onToggleTrayPopup(DesktopTrayPopup.BATTERY) }
+                        .padding(horizontal = 7.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (state.battery.charging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                        contentDescription = "Battery",
+                        tint = if (state.battery.charging) SteamColors.SteamGreen else Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Text(
-                        text = "${state.telemetry.socTempC.toInt()}°C",
-                        color = SteamColors.SteamBlue,
+                        text = "${state.battery.level}%",
+                        color = Color.White,
                         fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                Icon(
-                    imageVector = if (state.network.wifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "${state.battery.level}%",
-                    color = if (state.battery.charging) SteamColors.SteamGreen else Color.White,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+
                 Text(
                     text = clock,
                     color = Color.White,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
+        }
+
+        // 7. Hardware Joystick Virtual Mouse Cursor Overlay (Always on top!)
+        if (state.desktopCursor.visible) {
+            DesktopJoystickCursor(
+                cursor = state.desktopCursor,
+                modifier = Modifier.fillMaxSize().zIndex(1000f)
+            )
         }
     }
 }
 
 @Composable
-private fun KdePlasmaWallpaper(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.background(Color(0xFF060911))) {
+private fun TrayIconButton(
+    icon: ImageVector,
+    active: Boolean,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (active) SteamColors.SteamBlue.copy(alpha = 0.30f) else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun DesktopJoystickCursor(
+    cursor: DesktopCursorState,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val x = cursor.xPx
+        val y = cursor.yPx
+        if (cursor.pressing) {
+            drawCircle(
+                color = SteamColors.SteamBlue.copy(alpha = 0.32f),
+                radius = 18.dp.toPx(),
+                center = Offset(x, y)
+            )
+            drawCircle(
+                color = SteamColors.SteamBlue,
+                radius = 18.dp.toPx(),
+                center = Offset(x, y),
+                style = Stroke(width = 1.8.dp.toPx())
+            )
+        }
+        // Crisp KDE Breeze dark pointer arrow with luminous blue border
+        val s = 18.dp.toPx()
+        val pointer = Path().apply {
+            moveTo(x, y)
+            lineTo(x, y + s)
+            lineTo(x + s * 0.34f, y + s * 0.72f)
+            lineTo(x + s * 0.74f, y + s * 0.72f)
+            close()
+        }
+        drawPath(path = pointer, color = Color(0xFF0A0F18))
+        drawPath(
+            path = pointer,
+            color = if (cursor.pressing) SteamColors.SteamBlue else Color.White,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawCircle(
+            color = SteamColors.SteamBlue,
+            radius = 2.6.dp.toPx(),
+            center = Offset(x, y)
+        )
+    }
+}
+
+@Composable
+private fun DesktopTrayFlyout(
+    popup: DesktopTrayPopup,
+    state: FlipOsUiState,
+    onClose: () -> Unit,
+    onUpdateSettings: ((FlipSettings) -> FlipSettings) -> Unit,
+    onRequestPermissions: () -> Unit,
+    onRefreshNetwork: () -> Unit,
+    onOpenPanel: (String) -> Unit,
+    onSleep: () -> Unit,
+    onReturnToGamingMode: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(330.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(SteamColors.KdeWindow)
+            .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .clickable(enabled = false) {}
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = when (popup) {
+                    DesktopTrayPopup.WIFI -> "Networks & Internet"
+                    DesktopTrayPopup.BLUETOOTH -> "Bluetooth Devices"
+                    DesktopTrayPopup.BATTERY -> "Battery & Power"
+                    DesktopTrayPopup.AUDIO -> "Audio & Volume"
+                    DesktopTrayPopup.NONE -> ""
+                },
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            IconButton(onClick = onClose, modifier = Modifier.size(26.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = SteamColors.TextSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
+        HorizontalDivider(color = SteamColors.BorderSubtle)
+
+        when (popup) {
+            DesktopTrayPopup.WIFI -> {
+                val n = state.network
+                Text(
+                    text = if (n.wifiConnected) "${n.ssid.ifBlank { "Wi-Fi Connected" }} (${n.band.ifBlank { "Wi-Fi" }})" else "Wi-Fi Disconnected",
+                    color = SteamColors.SteamBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text("Status: ${if (n.online) "Online" else "Offline"} · Speed: ${n.linkSpeedMbps} Mbps", color = SteamColors.TextSecondary, fontSize = 11.sp)
+                Text("IPv4: ${n.ipAddress.ifBlank { "—" }} · Signal: ${n.signalBars}/4", color = SteamColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                if (!n.hasLocationPermission) {
+                    OutlinedButton(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
+                        Text("Allow SSID Access", fontSize = 11.sp)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onOpenPanel("wifi") }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlue)) {
+                        Text("Select Wi-Fi", fontSize = 11.sp)
+                    }
+                    OutlinedButton(onClick = onRefreshNetwork) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
+            DesktopTrayPopup.BLUETOOTH -> {
+                val n = state.network
+                Text(
+                    text = if (n.bluetoothEnabled) "Bluetooth Enabled (${n.bluetoothDevices.size} paired)" else "Bluetooth is Off",
+                    color = if (n.bluetoothEnabled) SteamColors.SteamBlue else SteamColors.TextMuted,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (!n.hasBluetoothPermission) {
+                    OutlinedButton(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
+                        Text("Grant Bluetooth Permission", fontSize = 11.sp)
+                    }
+                }
+                n.bluetoothDevices.take(5).forEach { dev ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SteamColors.DeckSurface)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(dev.name, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(
+                            text = if (dev.connected) "Connected" else dev.kind,
+                            color = if (dev.connected) SteamColors.SteamGreen else SteamColors.TextMuted,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+                Button(onClick = { onOpenPanel("bluetooth") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlue)) {
+                    Text("Open Bluetooth Pairing", fontSize = 11.sp)
+                }
+            }
+            DesktopTrayPopup.BATTERY -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CircularBatteryGauge(level = state.battery.level, charging = state.battery.charging, size = 78.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(state.battery.statusLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("${state.battery.tempC}°C · ${state.battery.voltageMv} mV", color = SteamColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        Text("Mode: ${state.settings.powerMode.label}", color = SteamColors.SteamBlue, fontSize = 11.sp)
+                    }
+                }
+                QamSlider("OLED Brightness", "${state.settings.brightnessPercent}%", state.settings.brightnessPercent.toFloat(), 10f..100f) { v ->
+                    onUpdateSettings { it.copy(brightnessPercent = v.toInt()) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onSleep, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = SteamColors.DeckSurfaceAlt)) {
+                        Text("Sleep", fontSize = 11.sp)
+                    }
+                    Button(onClick = onReturnToGamingMode, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamGreen)) {
+                        Text("Gaming Mode", fontSize = 11.sp)
+                    }
+                }
+            }
+            DesktopTrayPopup.AUDIO -> {
+                QamSlider("Master Volume", if (state.settings.muted) "Muted" else "${state.settings.volumePercent}%", state.settings.volumePercent.toFloat(), 0f..100f) { v ->
+                    onUpdateSettings { it.copy(volumePercent = v.toInt(), muted = false) }
+                }
+                QamToggle("Mute Output", state.settings.muted) { c -> onUpdateSettings { it.copy(muted = c) } }
+                QamToggle("UI Sound FX", state.settings.uiSoundsEnabled) { c -> onUpdateSettings { it.copy(uiSoundsEnabled = c) } }
+            }
+            DesktopTrayPopup.NONE -> {}
+        }
+    }
+}
+
+@Composable
+private fun DesktopAndroidAppIcon(app: GameApp, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(84.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.Black.copy(alpha = 0.36f))
+            .border(1.dp, app.accentColor.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (app.icon != null) {
+            Image(
+                bitmap = app.icon,
+                contentDescription = app.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
+            )
+        } else {
+            Icon(Icons.Rounded.SportsEsports, contentDescription = app.title, tint = app.accentColor, modifier = Modifier.size(30.dp))
+        }
+        Text(
+            text = app.title,
+            color = Color.White,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun KdePlasmaAnimatedWallpaper(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "kdeWall")
+    val drift by infinite.animateFloat(
+        initialValue = -0.06f,
+        targetValue = 0.06f,
+        animationSpec = infiniteRepeatable(tween(8000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "wallDrift"
+    )
+    Canvas(modifier = modifier.background(Color(0xFF050810))) {
         val w = size.width
         val h = size.height
         drawRect(
             brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF07111F), Color(0xFF0C1E38), Color(0xFF050810)),
+                colors = listOf(Color(0xFF06101E), Color(0xFF0D213D), Color(0xFF050810)),
                 start = Offset(0f, 0f),
                 end = Offset(w, h)
             )
         )
         val p1 = Path().apply {
-            moveTo(0f, h * 0.72f)
-            lineTo(w * 0.48f, h * 0.20f)
-            lineTo(w, h * 0.85f)
+            moveTo(0f, h * (0.72f + drift))
+            lineTo(w * (0.48f - drift), h * 0.18f)
+            lineTo(w, h * (0.84f - drift))
             lineTo(w, h)
             lineTo(0f, h)
             close()
@@ -350,12 +719,12 @@ private fun KdePlasmaWallpaper(modifier: Modifier = Modifier) {
         drawPath(
             path = p1,
             brush = Brush.linearGradient(
-                listOf(Color(0xFF0E63C7).copy(alpha = 0.30f), Color(0xFF1A9FFF).copy(alpha = 0.09f))
+                listOf(Color(0xFF0E63C7).copy(alpha = 0.34f), Color(0xFF1A9FFF).copy(alpha = 0.08f))
             )
         )
         val p2 = Path().apply {
-            moveTo(w * 0.28f, h)
-            lineTo(w * 0.76f, h * 0.14f)
+            moveTo(w * (0.28f + drift), h)
+            lineTo(w * (0.76f + drift * 0.7f), h * 0.12f)
             lineTo(w, h * 0.48f)
             lineTo(w, h)
             close()
@@ -363,7 +732,7 @@ private fun KdePlasmaWallpaper(modifier: Modifier = Modifier) {
         drawPath(
             path = p2,
             brush = Brush.linearGradient(
-                listOf(Color(0xFF3DAEE9).copy(alpha = 0.22f), Color(0xFF0B1020).copy(alpha = 0.45f))
+                listOf(Color(0xFF38BDF8).copy(alpha = 0.24f), Color(0xFF0B1020).copy(alpha = 0.48f))
             )
         )
     }
@@ -381,10 +750,10 @@ private fun DesktopShortcutIcon(
         modifier = Modifier
             .width(84.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (highlight) SteamColors.SteamBlue.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.35f))
+            .background(if (highlight) SteamColors.SteamBlue.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.36f))
             .border(
                 1.dp,
-                if (highlight) SteamColors.SteamBlue.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f),
+                if (highlight) SteamColors.SteamBlue.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.08f),
                 RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)
@@ -436,12 +805,12 @@ private fun KdeFloatingWindow(
 
     Column(
         modifier = baseModifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(SteamColors.KdeWindow)
             .border(
                 width = if (isActive) 1.5.dp else 1.dp,
                 color = if (isActive) SteamColors.SteamBlue else SteamColors.BorderSubtle,
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(11.dp)
             )
             .clickable(onClick = onFocus)
     ) {
@@ -527,24 +896,18 @@ private fun DolphinFileManagerContent(
                 onClick = { onNavigate("/storage/emulated/0") },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.height(28.dp)
-            ) {
-                Text("Internal", fontSize = 10.sp)
-            }
+            ) { Text("Internal", fontSize = 10.sp) }
             OutlinedButton(
                 onClick = { onNavigate("/storage/emulated/0/Download") },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.height(28.dp)
-            ) {
-                Text("Downloads", fontSize = 10.sp)
-            }
+            ) { Text("Downloads", fontSize = 10.sp) }
             if (externalSdPath != null) {
                 OutlinedButton(
                     onClick = { onNavigate(externalSdPath) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     modifier = Modifier.height(28.dp)
-                ) {
-                    Text("microSD", fontSize = 10.sp)
-                }
+                ) { Text("microSD", fontSize = 10.sp) }
             }
             Text(
                 text = listing.path,
@@ -712,6 +1075,7 @@ private fun KonsoleTerminalContent(
 @Composable
 private fun SystemMonitorContent(
     telemetry: LiveTelemetry,
+    cpuHistory: List<Float>,
     battery: BatteryInfo,
     probe: HardwareProbe
 ) {
@@ -720,7 +1084,7 @@ private fun SystemMonitorContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = if (telemetry.rustEngineActive) "RUST NATIVE KERNEL TELEMETRY (LIVE)" else "SYSTEM MONITOR",
@@ -728,6 +1092,18 @@ private fun SystemMonitorContent(
             fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold
+        )
+
+        TelemetrySparklineChart(
+            values = cpuHistory,
+            maxValue = 100f,
+            lineColor = SteamColors.SteamBlue,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF0E131D))
+                .padding(6.dp)
         )
 
         MonitorBar("CPU Usage (${telemetry.cpuMhz} MHz)", telemetry.cpuPercent / 100f, "${telemetry.cpuPercent.toInt()}%", SteamColors.SteamBlue)
@@ -739,8 +1115,7 @@ private fun SystemMonitorContent(
         HorizontalDivider(color = SteamColors.BorderSubtle)
         Text("Clusters: ${telemetry.clusterMhz.joinToString(" · ") { "${it}MHz" }.ifBlank { "Reading..." }}", color = SteamColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Text("Battery: ${battery.level}% · ${battery.tempC}°C · ${battery.voltageMv} mV", color = SteamColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-        Text("Kernel: ${telemetry.kernelVersion}", color = SteamColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-        Text("Root: ${if (probe.hasRoot) "Active" else "Unrooted"} · Fan Nodes: ${probe.fanNodes.size} · LED Nodes: ${probe.ledNodes.size}", color = SteamColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Text("Kernel: ${telemetry.kernelVersion} · Root: ${if (probe.hasRoot) "Active" else "Unrooted"}", color = SteamColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -763,7 +1138,8 @@ private fun MonitorBar(label: String, progress: Float, valueText: String, color:
 @Composable
 private fun DesktopAppLauncherContent(
     games: List<GameApp>,
-    onLaunch: (GameApp) -> Unit
+    onLaunch: (GameApp) -> Unit,
+    onTogglePin: (String) -> Unit
 ) {
     var filter by remember { mutableStateOf("") }
     val shown = remember(games, filter) {
@@ -776,31 +1152,46 @@ private fun DesktopAppLauncherContent(
         OutlinedTextField(
             value = filter,
             onValueChange = { filter = it },
-            placeholder = { Text("Filter installed apps & emulators...", fontSize = 11.sp) },
+            placeholder = { Text("Search installed Android apps & emulators...", fontSize = 11.sp) },
             singleLine = true,
             textStyle = LocalTextStyle.current.copy(fontSize = 11.sp, color = Color.White),
             modifier = Modifier.fillMaxWidth().padding(10.dp).height(44.dp)
         )
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 118.dp),
+            columns = GridCells.Adaptive(minSize = 124.dp),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f)
         ) {
             items(shown, key = { it.packageName }) { app ->
-                Column(
+                Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(SteamColors.DeckSurface)
                         .clickable { onLaunch(app) }
-                        .padding(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(10.dp)
                 ) {
-                    GameCardArtwork(app = app, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp)))
-                    Text(app.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(app.platform, color = SteamColors.TextMuted, fontSize = 10.sp)
+                    IconButton(
+                        onClick = { onTogglePin(app.packageName) },
+                        modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = "Pin to desktop",
+                            tint = if (app.pinnedToDesktop) SteamColors.SteamBlue else SteamColors.TextMuted,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        GameCardArtwork(app = app, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
+                        Text(app.title, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(app.platform, color = SteamColors.TextMuted, fontSize = 10.sp)
+                    }
                 }
             }
         }
@@ -930,12 +1321,14 @@ private fun DesktopSettingsContent(
         QamSlider("System Volume", "${s.volumePercent}%", s.volumePercent.toFloat(), 0f..100f) { v ->
             onUpdateSettings { it.copy(volumePercent = v.toInt(), muted = false) }
         }
-        QamToggle("Night Mode Warm Filter", s.nightMode) { c ->
-            onUpdateSettings { it.copy(nightMode = c) }
-        }
-        QamToggle("Rust UI Sound FX", s.uiSoundsEnabled) { c ->
-            onUpdateSettings { it.copy(uiSoundsEnabled = c) }
-        }
+        QamSlider(
+            "Joystick Cursor Speed",
+            String.format(Locale.US, "%.1fx", s.desktopCursorSpeed),
+            s.desktopCursorSpeed,
+            0.4f..2.2f
+        ) { v -> onUpdateSettings { it.copy(desktopCursorSpeed = v) } }
+        QamToggle("Night Mode Warm Filter", s.nightMode) { c -> onUpdateSettings { it.copy(nightMode = c) } }
+        QamToggle("Rust UI Sound FX", s.uiSoundsEnabled) { c -> onUpdateSettings { it.copy(uiSoundsEnabled = c) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { onOpenPanel("wifi") }, colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamBlue)) {
                 Text("Wi-Fi", fontSize = 11.sp)
@@ -955,13 +1348,14 @@ private fun KickoffStartMenu(
     state: FlipOsUiState,
     onOpenWindow: (DesktopAppId) -> Unit,
     onLaunchApp: (GameApp) -> Unit,
+    onSleep: () -> Unit,
     onReturnToGamingMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
-            .width(345.dp)
-            .height(380.dp)
+            .width(355.dp)
+            .height(390.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(SteamColors.KdeWindow)
             .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
@@ -969,7 +1363,10 @@ private fun KickoffStartMenu(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-            Text("FlipOS Desktop Launcher", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlipOsLogoMark(size = 24.dp, animated = true)
+                Text("FlipOS Desktop Launcher", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
             HorizontalDivider(color = SteamColors.BorderSubtle)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(DesktopAppId.entries) { appId ->
@@ -989,14 +1386,14 @@ private fun KickoffStartMenu(
                 if (state.games.isNotEmpty()) {
                     item {
                         Text(
-                            "INSTALLED APPS",
+                            "INSTALLED ANDROID APPS & GAMES",
                             color = SteamColors.TextMuted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 8.dp, start = 8.dp)
                         )
                     }
-                    items(state.games.take(12), key = { "kick_${it.packageName}" }) { app ->
+                    items(state.games.take(15), key = { "kick_${it.packageName}" }) { app ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1005,22 +1402,29 @@ private fun KickoffStartMenu(
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(app.title, color = SteamColors.TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(app.title, color = SteamColors.TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text(app.platform, color = SteamColors.TextMuted, fontSize = 10.sp)
                         }
                     }
                 }
             }
         }
-        Button(
-            onClick = onReturnToGamingMode,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamGreen),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Icon(Icons.Rounded.SportsEsports, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Return to Gaming Mode", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            OutlinedButton(onClick = onSleep, shape = RoundedCornerShape(8.dp)) {
+                Icon(Icons.Rounded.Bedtime, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Sleep", fontSize = 11.sp)
+            }
+            Button(
+                onClick = onReturnToGamingMode,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = SteamColors.SteamGreen),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(Icons.Rounded.SportsEsports, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Gaming Mode", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

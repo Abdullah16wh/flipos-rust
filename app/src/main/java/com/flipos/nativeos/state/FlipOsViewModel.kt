@@ -3,6 +3,8 @@ package com.flipos.nativeos.state
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color as AndroidColor
+import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.flipos.nativeos.model.*
@@ -37,22 +39,29 @@ data class FlipOsUiState(
     val selectedGamePkg: String? = null,
     val settingsCategory: SettingsCategory = SettingsCategory.GENERAL,
     val systemMenuOpen: Boolean = false,
+    val systemMenuFocusIdx: Int = 0,
     val quickAccessOpen: Boolean = false,
     val quickAccessTab: QuickAccessTab = QuickAccessTab.QUICK,
     val powerMenuOpen: Boolean = false,
     val sleeping: Boolean = false,
     val bootSplashVisible: Boolean = true,
+    val bootIsWakeMode: Boolean = false,
+    val customBootImage: ImageBitmap? = null,
     val settings: FlipSettings = FlipSettings(),
     val telemetry: LiveTelemetry = LiveTelemetry(),
+    val cpuHistory: List<Float> = listOf(12f, 18f, 15f, 22f, 19f, 24f),
+    val tempHistory: List<Float> = listOf(38f, 39f, 39f, 40f, 39f, 40f),
     val hardwareProbe: HardwareProbe = HardwareProbe(),
     val battery: BatteryInfo = BatteryInfo(),
     val network: NetworkInfo = NetworkInfo(),
     val gamepad: GamepadDiagnosticState = GamepadDiagnosticState(),
     val hardwareMessage: String? = null,
     val toastMessage: String? = null,
-    // Desktop Mode (KDE Plasma style) state
+    // Desktop Mode (KDE Plasma) state
     val desktopWindows: List<DesktopWindowState> = emptyList(),
     val kickoffMenuOpen: Boolean = false,
+    val desktopTrayPopup: DesktopTrayPopup = DesktopTrayPopup.NONE,
+    val desktopCursor: DesktopCursorState = DesktopCursorState(),
     val desktopListing: DirListing = DirListing(),
     val externalSdPath: String? = null,
     val desktopNotes: String = "",
@@ -65,6 +74,12 @@ data class FlipOsUiState(
 ) {
     val selectedGame: GameApp?
         get() = games.firstOrNull { it.packageName == selectedGamePkg } ?: games.firstOrNull()
+
+    val desktopShortcutApps: List<GameApp>
+        get() {
+            val pinned = games.filter { it.pinnedToDesktop }
+            return if (pinned.isNotEmpty()) pinned else games.take(8)
+        }
 
     val availableEmulatorPlatforms: List<String>
         get() = games
@@ -114,6 +129,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         FlipOsUiState(
             settings = initialSettings,
             bootSplashVisible = initialSettings.playBootSplash,
+            customBootImage = hardware.loadCustomBootImage(),
             desktopNotes = hardware.loadDesktopNotes(),
             externalSdPath = hardware.detectExternalSdPath()
         )
@@ -128,7 +144,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         if (initialSettings.playBootSplash) {
             playSfx("boot")
             viewModelScope.launch {
-                delay(1650)
+                delay(initialSettings.bootDurationMs.toLong())
                 _uiState.update { it.copy(bootSplashVisible = false) }
             }
         }
@@ -146,12 +162,40 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         hardware.setOrientation(activity, s.forceLandscape)
     }
 
+    fun requestPermissions() {
+        hardware.requestNetworkAndBluetoothPermissions(activityRef?.get())
+    }
+
+    fun importCustomBootImage(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bmp = hardware.saveCustomBootImage(uri)
+            withContext(Dispatchers.Main) {
+                if (bmp != null) {
+                    _uiState.update { it.copy(customBootImage = bmp) }
+                    showToast("Custom boot logo saved!")
+                } else {
+                    showToast("Could not load selected image")
+                }
+            }
+        }
+    }
+
+    fun clearCustomBootImage() {
+        hardware.clearCustomBootImage()
+        _uiState.update { it.copy(customBootImage = null) }
+        showToast("Cleared custom boot image")
+    }
+
     private fun startTelemetryLoops() {
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 val tel = RustCoreBridge.readTelemetry()
-                _uiState.update { it.copy(telemetry = tel) }
-                delay(1500)
+                _uiState.update { st ->
+                    val nextCpu = (st.cpuHistory + tel.cpuPercent.coerceIn(0f, 100f)).takeLast(28)
+                    val nextTemp = (st.tempHistory + (if (tel.socTempC > 0f) tel.socTempC else 40f)).takeLast(28)
+                    st.copy(telemetry = tel, cpuHistory = nextCpu, tempHistory = nextTemp)
+                }
+                delay(1400)
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -159,8 +203,16 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
                 val bat = hardware.readBatteryInfo()
                 val net = hardware.readNetworkInfo()
                 _uiState.update { it.copy(battery = bat, network = net) }
-                delay(4000)
+                delay(3500)
             }
+        }
+    }
+
+    fun refreshNetworkNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val net = hardware.readNetworkInfo()
+            val bat = hardware.readBatteryInfo()
+            _uiState.update { it.copy(network = net, battery = bat) }
         }
     }
 
@@ -183,15 +235,16 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissBootSplash() {
-        _uiState.update { it.copy(bootSplashVisible = false) }
+        _uiState.update { it.copy(bootSplashVisible = false, bootIsWakeMode = false) }
     }
 
-    fun previewBootSplash() {
+    fun previewBootSplash(wakeMode: Boolean = false) {
         playSfx("boot")
-        _uiState.update { it.copy(bootSplashVisible = true) }
+        val dur = _uiState.value.settings.bootDurationMs.toLong()
+        _uiState.update { it.copy(bootSplashVisible = true, bootIsWakeMode = wakeMode) }
         viewModelScope.launch {
-            delay(1750)
-            _uiState.update { it.copy(bootSplashVisible = false) }
+            delay(dur)
+            _uiState.update { it.copy(bootSplashVisible = false, bootIsWakeMode = false) }
         }
     }
 
@@ -254,13 +307,15 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         if (next.stickLedOff != prev.stickLedOff ||
+            next.stickRgbEffect != prev.stickRgbEffect ||
             next.stickLedHex != prev.stickLedHex ||
             next.stickLedBrightness != prev.stickLedBrightness
         ) {
             viewModelScope.launch(Dispatchers.IO) {
+                val isOff = next.stickLedOff || next.stickRgbEffect == StickRgbEffect.OFF
                 val c = try { AndroidColor.parseColor(next.stickLedHex) } catch (_: Exception) { AndroidColor.parseColor("#1A9FFF") }
                 val fb = RustCoreBridge.setStickLed(
-                    next.stickLedOff,
+                    isOff,
                     AndroidColor.red(c),
                     AndroidColor.green(c),
                     AndroidColor.blue(c),
@@ -295,6 +350,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
                 systemMenuOpen = false,
                 quickAccessOpen = false,
                 kickoffMenuOpen = false,
+                desktopTrayPopup = DesktopTrayPopup.NONE,
                 games = st.games.map {
                     if (it.packageName == app.packageName) {
                         it.copy(playtimeMinutes = updatedPlaytime, lastPlayedEpochMs = now)
@@ -322,6 +378,22 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun togglePinToDesktop(pkg: String) {
+        playSfx("toggle")
+        haptic("confirm")
+        val nextPinned = hardware.getDesktopPinnedPackages().toMutableSet()
+        val nowPinned = if (nextPinned.contains(pkg)) {
+            nextPinned.remove(pkg); false
+        } else {
+            nextPinned.add(pkg); true
+        }
+        hardware.saveDesktopPinnedPackages(nextPinned)
+        _uiState.update { st ->
+            st.copy(games = st.games.map { if (it.packageName == pkg) it.copy(pinnedToDesktop = nowPinned) else it })
+        }
+        showToast(if (nowPinned) "Pinned app to Desktop" else "Unpinned from Desktop")
+    }
+
     fun updateGameProfile(pkg: String, profile: PerGameProfile) {
         playSfx("toggle")
         haptic("tick")
@@ -332,13 +404,14 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun navigate(route: MainRoute) {
+    fun navigate(route: MainRoute, settingsCat: SettingsCategory? = null) {
         playSfx("confirm")
         haptic("confirm")
         _uiState.update {
             it.copy(
                 previousRoute = it.route,
                 route = route,
+                settingsCategory = settingsCat ?: it.settingsCategory,
                 systemMenuOpen = false,
                 powerMenuOpen = false
             )
@@ -433,7 +506,35 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         haptic("nav")
         _uiState.update {
             val next = open ?: !it.systemMenuOpen
-            it.copy(systemMenuOpen = next, quickAccessOpen = false, powerMenuOpen = false)
+            it.copy(
+                systemMenuOpen = next,
+                systemMenuFocusIdx = if (next) 0 else it.systemMenuFocusIdx,
+                quickAccessOpen = false,
+                powerMenuOpen = false
+            )
+        }
+    }
+
+    fun setSystemMenuFocus(idx: Int) {
+        if (idx != _uiState.value.systemMenuFocusIdx) {
+            playSfx("nav")
+            haptic("tick")
+        }
+        _uiState.update { it.copy(systemMenuFocusIdx = idx.coerceIn(0, 9)) }
+    }
+
+    fun activateSystemMenuIndex(idx: Int) {
+        when (idx) {
+            0 -> navigate(MainRoute.HOME)
+            1 -> { setLibraryTab(LibraryTab.ALL); navigate(MainRoute.LIBRARY) }
+            2 -> { setLibraryTab(LibraryTab.FAVORITES); navigate(MainRoute.LIBRARY) }
+            3 -> { setLibraryTab(LibraryTab.EMULATORS); navigate(MainRoute.LIBRARY) }
+            4 -> navigate(MainRoute.SETTINGS, SettingsCategory.GENERAL)
+            5 -> navigate(MainRoute.SETTINGS, SettingsCategory.BOOT_SLEEP)
+            6 -> { toggleSystemMenu(false); refreshInstalledApps(false) }
+            7 -> switchToDesktopMode()
+            8 -> enterSleepMode()
+            9 -> setPowerMenuOpen(true)
         }
     }
 
@@ -449,6 +550,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
                 powerMenuOpen = false
             )
         }
+        if (open != false) refreshNetworkNow()
     }
 
     fun setQuickAccessTab(tab: QuickAccessTab) {
@@ -468,22 +570,28 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
     fun enterSleepMode() {
         playSfx("back")
         haptic("nav")
-        hardware.setWindowBrightness(activityRef?.get(), 2)
+        hardware.setWindowBrightness(activityRef?.get(), 3)
         _uiState.update {
             it.copy(
                 sleeping = true,
                 powerMenuOpen = false,
                 systemMenuOpen = false,
-                quickAccessOpen = false
+                quickAccessOpen = false,
+                kickoffMenuOpen = false,
+                desktopTrayPopup = DesktopTrayPopup.NONE
             )
         }
     }
 
     fun wakeFromSleep() {
-        playSfx("confirm")
-        haptic("confirm")
         hardware.setWindowBrightness(activityRef?.get(), _uiState.value.settings.brightnessPercent)
         _uiState.update { it.copy(sleeping = false) }
+        if (_uiState.value.settings.playWakeSplash) {
+            previewBootSplash(wakeMode = true)
+        } else {
+            playSfx("confirm")
+            haptic("confirm")
+        }
     }
 
     fun restartUiWithSplash() {
@@ -496,12 +604,13 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
                 powerMenuOpen = false,
                 systemMenuOpen = false,
                 quickAccessOpen = false,
-                bootSplashVisible = true
+                bootSplashVisible = true,
+                bootIsWakeMode = false
             )
         }
         refreshInstalledApps(silent = true)
         viewModelScope.launch {
-            delay(1500)
+            delay(_uiState.value.settings.bootDurationMs.toLong())
             _uiState.update { it.copy(bootSplashVisible = false) }
         }
     }
@@ -517,11 +626,13 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
                 quickAccessOpen = false,
                 powerMenuOpen = false,
                 kickoffMenuOpen = false,
+                desktopTrayPopup = DesktopTrayPopup.NONE,
                 externalSdPath = hardware.detectExternalSdPath()
             )
         }
         loadDirectory(_uiState.value.desktopListing.path)
-        showToast("Switched to SteamOS KDE Plasma Desktop")
+        refreshNetworkNow()
+        showToast("Desktop Mode · Move Left Stick for cursor · Hold A to click/drag")
     }
 
     fun returnToGamingMode() {
@@ -531,13 +642,43 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 osMode = OsMode.GAMING,
                 kickoffMenuOpen = false,
-                bootSplashVisible = true
+                desktopTrayPopup = DesktopTrayPopup.NONE,
+                desktopCursor = it.desktopCursor.copy(visible = false, pressing = false),
+                bootSplashVisible = true,
+                bootIsWakeMode = true
             )
         }
         viewModelScope.launch {
             delay(950)
-            _uiState.update { it.copy(bootSplashVisible = false) }
+            _uiState.update { it.copy(bootSplashVisible = false, bootIsWakeMode = false) }
         }
+    }
+
+    // Desktop Cursor & Tray Popups
+    fun updateDesktopCursor(xPx: Float, yPx: Float, visible: Boolean, pressing: Boolean) {
+        _uiState.update {
+            it.copy(desktopCursor = DesktopCursorState(xPx, yPx, visible, pressing))
+        }
+    }
+
+    fun toggleDesktopTrayPopup(popup: DesktopTrayPopup) {
+        playSfx("drawer")
+        haptic("tick")
+        _uiState.update { st ->
+            val next = if (st.desktopTrayPopup == popup) DesktopTrayPopup.NONE else popup
+            st.copy(desktopTrayPopup = next, kickoffMenuOpen = false)
+        }
+        refreshNetworkNow()
+    }
+
+    fun cycleDesktopWindow(forward: Boolean) {
+        val wins = _uiState.value.desktopWindows.filterNot { it.minimized }
+        if (wins.size < 2) return
+        val sorted = wins.sortedBy { it.zIndex }
+        val nextApp = if (forward) sorted.first().appId else sorted[sorted.lastIndex - 1].appId
+        focusDesktopWindow(nextApp)
+        playSfx("nav")
+        haptic("tick")
     }
 
     // Desktop Mode Window Manager
@@ -550,6 +691,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { st ->
                 st.copy(
                     kickoffMenuOpen = false,
+                    desktopTrayPopup = DesktopTrayPopup.NONE,
                     desktopWindows = st.desktopWindows.map {
                         if (it.appId == appId) it.copy(minimized = false, zIndex = z) else it
                     }
@@ -557,25 +699,31 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
             }
             return
         }
-        val cascade = (_uiState.value.desktopWindows.size % 5) * 26f
+        val cascade = (_uiState.value.desktopWindows.size % 5) * 24f
         val (w, h) = when (appId) {
             DesktopAppId.DOLPHIN -> 610f to 365f
             DesktopAppId.KONSOLE -> 570f to 355f
-            DesktopAppId.SYSTEM_MONITOR -> 570f to 365f
-            DesktopAppId.APP_LAUNCHER -> 610f to 375f
+            DesktopAppId.SYSTEM_MONITOR -> 580f to 370f
+            DesktopAppId.APP_LAUNCHER -> 615f to 380f
             DesktopAppId.GAMEPAD_TESTER -> 550f to 355f
             DesktopAppId.SYSTEM_SETTINGS -> 550f to 355f
             DesktopAppId.KATE_NOTES -> 540f to 350f
         }
         val win = DesktopWindowState(
             appId = appId,
-            offsetX = 112f + cascade,
-            offsetY = 20f + cascade,
+            offsetX = 120f + cascade,
+            offsetY = 18f + cascade,
             widthDp = w,
             heightDp = h,
             zIndex = z
         )
-        _uiState.update { it.copy(kickoffMenuOpen = false, desktopWindows = it.desktopWindows + win) }
+        _uiState.update {
+            it.copy(
+                kickoffMenuOpen = false,
+                desktopTrayPopup = DesktopTrayPopup.NONE,
+                desktopWindows = it.desktopWindows + win
+            )
+        }
         if (appId == DesktopAppId.DOLPHIN) loadDirectory(_uiState.value.desktopListing.path)
         if (appId == DesktopAppId.KONSOLE && _uiState.value.terminalHistory.size <= 1) {
             runTerminalCommand("flipfetch")
@@ -616,6 +764,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { st ->
             st.copy(
                 kickoffMenuOpen = false,
+                desktopTrayPopup = DesktopTrayPopup.NONE,
                 desktopWindows = st.desktopWindows.map {
                     if (it.appId == appId) it.copy(minimized = false, zIndex = z) else it
                 }
@@ -628,7 +777,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
             st.copy(desktopWindows = st.desktopWindows.map {
                 if (it.appId == appId && !it.maximized) {
                     it.copy(
-                        offsetX = (it.offsetX + dxDp).coerceIn(-120f, 860f),
+                        offsetX = (it.offsetX + dxDp).coerceIn(-120f, 880f),
                         offsetY = (it.offsetY + dyDp).coerceIn(0f, 440f)
                     )
                 } else it
@@ -639,7 +788,12 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleKickoffMenu(open: Boolean? = null) {
         playSfx("drawer")
         haptic("tick")
-        _uiState.update { it.copy(kickoffMenuOpen = open ?: !it.kickoffMenuOpen) }
+        _uiState.update {
+            it.copy(
+                kickoffMenuOpen = open ?: !it.kickoffMenuOpen,
+                desktopTrayPopup = DesktopTrayPopup.NONE
+            )
+        }
     }
 
     fun updateDesktopNotes(text: String) {
@@ -647,7 +801,6 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         hardware.saveDesktopNotes(text)
     }
 
-    // Dolphin File Manager (Rust-powered)
     fun loadDirectory(path: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val listing = RustCoreBridge.listDirectory(path)
@@ -655,7 +808,6 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Konsole Terminal (Rust-powered)
     fun runTerminalCommand(raw: String) {
         val cmd = raw.trim()
         if (cmd.isEmpty()) return
@@ -671,7 +823,6 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Hardware Gamepad Diagnostic & Navigation Dispatcher
     fun updateGamepadState(transform: (GamepadDiagnosticState) -> GamepadDiagnosticState) {
         _uiState.update { it.copy(gamepad = transform(it.gamepad)) }
     }
@@ -693,10 +844,18 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         if (st.osMode == OsMode.DESKTOP) {
-            if (cmd == NavCommand.STEAM_MENU) {
-                toggleKickoffMenu()
-            } else if (cmd == NavCommand.BACK && st.kickoffMenuOpen) {
-                toggleKickoffMenu(false)
+            when (cmd) {
+                NavCommand.STEAM_MENU -> toggleKickoffMenu()
+                NavCommand.QUICK_ACCESS -> toggleDesktopTrayPopup(DesktopTrayPopup.BATTERY)
+                NavCommand.LB -> cycleDesktopWindow(false)
+                NavCommand.RB -> cycleDesktopWindow(true)
+                NavCommand.BACK -> {
+                    when {
+                        st.kickoffMenuOpen -> toggleKickoffMenu(false)
+                        st.desktopTrayPopup != DesktopTrayPopup.NONE -> toggleDesktopTrayPopup(DesktopTrayPopup.NONE)
+                    }
+                }
+                else -> {}
             }
             return
         }
@@ -724,6 +883,16 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
             else -> {}
         }
 
+        if (st.systemMenuOpen) {
+            when (cmd) {
+                NavCommand.DOWN -> setSystemMenuFocus((st.systemMenuFocusIdx + 1) % 10)
+                NavCommand.UP -> setSystemMenuFocus((st.systemMenuFocusIdx - 1 + 10) % 10)
+                NavCommand.CONFIRM -> activateSystemMenuIndex(st.systemMenuFocusIdx)
+                else -> {}
+            }
+            return
+        }
+
         if (st.quickAccessOpen) {
             val qTabs = QuickAccessTab.entries
             val cur = qTabs.indexOf(st.quickAccessTab)
@@ -732,7 +901,7 @@ class FlipOsViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        if (st.systemMenuOpen || st.powerMenuOpen) return
+        if (st.powerMenuOpen) return
 
         when (st.route) {
             MainRoute.HOME -> {

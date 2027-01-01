@@ -1,8 +1,7 @@
 package com.flipos.nativeos.ui.screens
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +42,7 @@ fun HomeScreen(
     onLaunchGame: (GameApp) -> Unit,
     onOpenLibraryTab: (LibraryTab) -> Unit,
     onSwitchDesktop: () -> Unit,
+    onSleep: () -> Unit,
     onRescan: () -> Unit
 ) {
     val games = state.games
@@ -49,8 +50,15 @@ fun HomeScreen(
     val focusedGame = games.getOrNull(safeIndex)
     val heroAccent by animateColorAsState(
         targetValue = focusedGame?.accentColor ?: SteamColors.SteamBlue,
-        animationSpec = tween(320),
+        animationSpec = tween(380),
         label = "heroAccent"
+    )
+    val infinite = rememberInfiniteTransition(label = "homePulse")
+    val focusGlow by infinite.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(1150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "focusGlow"
     )
     val carouselState = rememberLazyListState()
 
@@ -69,15 +77,16 @@ fun HomeScreen(
             .fillMaxSize()
             .background(SteamColors.OledBlack)
     ) {
+        // Animated Ambient OLED Hero Stage
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(350.dp)
+                .height(360.dp)
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            heroAccent.copy(alpha = 0.38f),
-                            heroAccent.copy(alpha = 0.13f),
+                            heroAccent.copy(alpha = 0.42f),
+                            heroAccent.copy(alpha = 0.14f),
                             Color.Black
                         )
                     )
@@ -89,6 +98,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
+            // 1. Hero Header
             item {
                 if (focusedGame != null) {
                     Row(
@@ -106,11 +116,11 @@ fun HomeScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(SteamColors.SteamBlue.copy(alpha = 0.2f))
-                                        .border(1.dp, SteamColors.SteamBlue.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                        .background(heroAccent.copy(alpha = 0.24f))
+                                        .border(1.dp, heroAccent.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
-                                    Text(focusedGame.platform, color = SteamColors.SteamBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(focusedGame.platform, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Text(
                                     text = "${formatPlaytime(focusedGame.playtimeMinutes)} · ${focusedGame.sizeMb} MB",
@@ -122,7 +132,7 @@ fun HomeScreen(
                             Text(
                                 text = focusedGame.title,
                                 color = Color.White,
-                                fontSize = 30.sp,
+                                fontSize = 31.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -152,6 +162,7 @@ fun HomeScreen(
                 }
             }
 
+            // 2. SteamOS Recent Games Carousel
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -167,19 +178,11 @@ fun HomeScreen(
                             letterSpacing = 1.1.sp
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Switch to Desktop",
-                                color = SteamColors.TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onSwitchDesktop)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                            QuickPillChip(Icons.Rounded.Computer, "Desktop Mode", onSwitchDesktop)
+                            QuickPillChip(Icons.Rounded.Bedtime, "Sleep", onSleep)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -220,29 +223,33 @@ fun HomeScreen(
                     } else {
                         LazyRow(
                             state = carouselState,
-                            contentPadding = PaddingValues(horizontal = 24.dp),
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.Bottom
                         ) {
                             itemsIndexed(games.take(24), key = { _, g -> g.packageName }) { idx, game ->
                                 val isFocused = idx == safeIndex
                                 val isFirst = idx == 0
-                                val cardHeight by animateDpAsState(
-                                    targetValue = if (isFocused) 204.dp else 184.dp,
-                                    animationSpec = tween(150),
-                                    label = "cardH"
+                                val scale by animateFloatAsState(
+                                    targetValue = if (isFocused) 1.045f else 0.96f,
+                                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
+                                    label = "cardScale"
                                 )
-                                val cardWidth = if (isFirst) 320.dp else 144.dp
+                                val cardWidth = if (isFirst) 320.dp else 146.dp
 
                                 Box(
                                     modifier = Modifier
                                         .width(cardWidth)
-                                        .height(cardHeight)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .height(196.dp)
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
+                                        .clip(RoundedCornerShape(15.dp))
                                         .border(
                                             width = if (isFocused) 3.dp else 1.dp,
-                                            color = if (isFocused) Color.White else SteamColors.BorderSubtle,
-                                            shape = RoundedCornerShape(14.dp)
+                                            color = if (isFocused) Color.White.copy(alpha = 0.72f + 0.28f * focusGlow) else SteamColors.BorderSubtle,
+                                            shape = RoundedCornerShape(15.dp)
                                         )
                                         .clickable {
                                             if (isFocused) onOpenGame(game) else onFocusIndex(idx)
@@ -329,6 +336,27 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QuickPillChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(SteamColors.DeckSurface)
+            .border(1.dp, SteamColors.BorderSubtle, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = SteamColors.SteamBlue, modifier = Modifier.size(13.dp))
+        Text(label, color = SteamColors.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
